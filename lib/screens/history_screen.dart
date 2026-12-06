@@ -1,0 +1,382 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/sample_data.dart';
+import '../models/reading_record.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text_styles.dart';
+import '../utils/date_text.dart';
+import '../widgets/common_button.dart';
+import '../widgets/common_card.dart';
+import '../widgets/genre_cover.dart';
+import '../widgets/record_tile.dart';
+import '../widgets/screen_header.dart';
+import '../widgets/segment_tabs.dart';
+
+/// 학습 기록 화면
+/// 2단계: 예시 기록으로 모양만 보여줘요.
+/// 4단계에서 "다시 듣기", 5단계에서 실제 저장 기록을 붙여요.
+class HistoryScreen extends StatefulWidget {
+  const HistoryScreen({super.key});
+
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  int _view = 0; // 0 날짜별, 1 제목별
+
+  List<ReadingRecord> get _records => SampleData.records;
+
+  void _openDetail(List<ReadingRecord> records) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => _DetailSheet(records: records),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          0,
+          AppSpacing.screen,
+          AppSpacing.xxl,
+        ),
+        children: [
+          const ScreenHeader(title: '학습 기록'),
+          const SizedBox(height: AppSpacing.sm),
+          _SummaryCard(count: _records.length),
+          const SizedBox(height: AppSpacing.xl),
+          SegmentTabs(
+            labels: const ['날짜별', '제목별'],
+            selected: _view,
+            onChanged: (i) => setState(() => _view = i),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          if (_records.isEmpty)
+            const _Empty()
+          else if (_view == 0)
+            ..._byDate()
+          else
+            ..._byTitle(),
+        ],
+      ),
+    );
+  }
+
+  /// 날짜별: 날짜 머리글 아래에 그날 기록
+  List<Widget> _byDate() {
+    final widgets = <Widget>[];
+    DateTime? currentDay;
+    for (final r in _records) {
+      if (currentDay == null || !DateText.isSameDay(currentDay, r.date)) {
+        currentDay = r.date;
+        final sameDay = _records.where(
+          (x) => DateText.isSameDay(x.date, r.date),
+        );
+        final secs = sameDay.fold<int>(0, (s, x) => s + x.seconds);
+        final rel = DateText.relative(r.date);
+        widgets.add(
+          Padding(
+            padding: EdgeInsets.only(
+              top: widgets.isEmpty ? 0 : AppSpacing.lg,
+              bottom: AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                Text(
+                  rel == DateText.monthDay(r.date)
+                      ? rel
+                      : '$rel · ${DateText.monthDay(r.date)}',
+                  style: AppTextStyles.bodyBold,
+                ),
+                const Spacer(),
+                Text(
+                  '${sameDay.length}번 · ${_secondsText(secs)}',
+                  style: AppTextStyles.caption,
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: RecordTile(
+            record: r,
+            subtitle:
+                '${DateText.time(r.date)} · ${r.sentenceCount}문장'
+                ' · ${r.seconds}초',
+            onTap: () => _openDetail([r]),
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  /// 제목별: 같은 제목끼리 묶어서
+  List<Widget> _byTitle() {
+    final groups = <String, List<ReadingRecord>>{};
+    for (final r in _records) {
+      groups.putIfAbsent(r.title, () => []).add(r);
+    }
+    return [
+      for (final g in groups.values)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: RecordTile(
+            record: g.first,
+            subtitle:
+                '${g.length}번 읽음 · '
+                '${g.fold<int>(0, (s, r) => s + r.sentenceCount)}문장'
+                ' · 마지막 ${DateText.relative(g.first.date)}',
+            onTap: () => _openDetail(g),
+          ),
+        ),
+    ];
+  }
+
+  static String _secondsText(int secs) {
+    if (secs < 60) return '$secs초';
+    return '${(secs / 60).round()}분';
+  }
+}
+
+/// 맨 위 요약: 오늘 | 누적 | 낭독 횟수
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(IconData icon, String label, String value) => Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: AppColors.primary, size: 22),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            value,
+            style: AppTextStyles.h2.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: AppTextStyles.small),
+        ],
+      ),
+    );
+
+    return CommonCard(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            cell(
+              Icons.today_rounded,
+              '오늘',
+              DateText.minutes(SampleData.todayMinutes),
+            ),
+            const VerticalDivider(color: AppColors.border, width: 1),
+            cell(
+              Icons.schedule_rounded,
+              '누적 시간',
+              DateText.minutes(SampleData.totalMinutes),
+            ),
+            const VerticalDivider(color: AppColors.border, width: 1),
+            cell(Icons.mic_rounded, '낭독 횟수', '$count번'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xxl),
+      child: Text(
+        '아직 기록이 없어요.\n낭독을 시작하면 여기에 쌓여요!',
+        textAlign: TextAlign.center,
+        style: AppTextStyles.caption,
+      ),
+    );
+  }
+}
+
+/// 기록 자세히 보기: 낭독한 문장 + 다시 듣기
+class _DetailSheet extends StatelessWidget {
+  const _DetailSheet({required this.records});
+
+  final List<ReadingRecord> records;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = records.first;
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      minChildSize: 0.4,
+      maxChildSize: 0.95,
+      builder: (context, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          AppSpacing.md,
+          AppSpacing.screen,
+          AppSpacing.xxl,
+        ),
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: AppRadius.pillBorder,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              GenreCover(genre: first.genre, width: 64, height: 84),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(first.title, style: AppTextStyles.h2),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      records.length == 1
+                          ? '${DateText.relative(first.date)} '
+                                '${DateText.time(first.date)}'
+                          : '${records.length}번 읽음',
+                      style: AppTextStyles.caption,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(first.genre.label, style: AppTextStyles.small),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          for (final r in records) ...[
+            if (records.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Text(
+                  '${DateText.relative(r.date)} ${DateText.time(r.date)}',
+                  style: AppTextStyles.bodyBold,
+                ),
+              ),
+            _SentencesCard(record: r),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SentencesCard extends StatelessWidget {
+  const _SentencesCard({required this.record});
+
+  final ReadingRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUs = record.voice == 'en-US';
+    return CommonCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < record.sentences.length; i++) ...[
+            if (i > 0) const Divider(color: AppColors.border, height: 24),
+            Text(
+              record.sentences[i].corrected,
+              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w500),
+            ),
+            if (record.sentences[i].wasEdited) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.edit_rounded,
+                      size: 14,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '인식: ${record.sentences[i].recognized}',
+                      style: AppTextStyles.small.copyWith(
+                        decoration: TextDecoration.lineThrough,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: AppRadius.pillBorder,
+                ),
+                child: Text(
+                  isUs ? '미국식 음성' : '영국식 음성',
+                  style: AppTextStyles.small.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                height: 44,
+                child: SecondaryButton(
+                  label: '다시 듣기',
+                  icon: Icons.play_arrow_rounded,
+                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('원어민 음성 다시 듣기는 4단계에서 만들어요.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

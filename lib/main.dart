@@ -1,0 +1,82 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'screens/history_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/reading_screen.dart';
+import 'screens/vocabulary_screen.dart';
+import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
+import 'widgets/bottom_navigation.dart';
+
+void main() {
+  runApp(const ReadSpeakApp());
+}
+
+class ReadSpeakApp extends StatelessWidget {
+  const ReadSpeakApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ReadSpeak',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      // PC 웹에서 볼 때는 휴대폰 폭(최대 480)으로 가운데에 보여줘요.
+      builder: (context, child) => ColoredBox(
+        color: AppColors.blob,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: child,
+          ),
+        ),
+      ),
+      home: const MainShell(),
+    );
+  }
+}
+
+/// 하단 메뉴로 네 화면을 오가는 틀
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 0;
+  final _readingKey = GlobalKey<ReadingScreenState>();
+
+  void _go(int i) => setState(() => _index = i);
+
+  /// 홈의 "낭독 시작": 낭독 탭으로 가서 제목·표지 창을 바로 띄워요.
+  void _startReading() {
+    _go(1);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _readingKey.currentState?.startFlow(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomeScreen(
+        onStartReading: _startReading,
+        onOpenHistory: () => _go(3),
+        onOpenVocabulary: () => _go(2),
+      ),
+      ReadingScreen(key: _readingKey),
+      const VocabularyScreen(),
+      const HistoryScreen(),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(index: _index, children: pages),
+      bottomNavigationBar: AppBottomNavigation(
+        currentIndex: _index,
+        onTap: _go,
+      ),
+    );
+  }
+}

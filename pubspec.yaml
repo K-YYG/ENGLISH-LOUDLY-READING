@@ -1,0 +1,40 @@
+name: readspeak
+description: "ReadSpeak - 영어 낭독 학습 앱 (Read · Correct · Listen · Grow)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # 이미지 폴더 (ChatGPT로 만든 그림을 여기에 넣어요)
+  assets:
+    - assets/images/
+    - assets/icons/
+    - assets/illustrations/
+
+  # Pretendard 글꼴 (SIL 오픈 폰트 라이선스, 무료)
+  fonts:
+    - family: Pretendard
+      fonts:
+        - asset: assets/fonts/Pretendard-Regular.otf
+          weight: 400
+        - asset: assets/fonts/Pretendard-Medium.otf
+          weight: 500
+        - asset: assets/fonts/Pretendard-SemiBold.otf
+          weight: 600
+        - asset: assets/fonts/Pretendard-Bold.otf
+          weight: 700
