@@ -1,11 +1,11 @@
 {
-    "name": "readspeak",
-    "short_name": "readspeak",
+    "name": "ReadSpeak",
+    "short_name": "ReadSpeak",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#6366F1",
+    "theme_color": "#6366F1",
+    "description": "영어 낭독 학습 앱",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
