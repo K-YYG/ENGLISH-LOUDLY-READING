@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_data.dart';
+import '../models/reading_record.dart';
 import '../models/word.dart';
+import '../services/app_store.dart';
+import '../services/tts/sentence_player.dart';
+import '../services/tts/tts_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -11,8 +14,8 @@ import '../widgets/screen_header.dart';
 import '../widgets/segment_tabs.dart';
 
 /// 단어장 화면
-/// 2단계: 추가·복습 표시가 화면에서만 바뀌어요. (앱을 다시 켜면 처음으로)
-/// 4단계에서 단어 발음 듣기, 5단계에서 저장·삭제를 붙여요.
+/// 단어를 추가·삭제하고, 원어민 발음으로 듣고, 외웠는지 표시해요.
+/// 단어장은 휴대폰(브라우저)에 저장돼요.
 class VocabularyScreen extends StatefulWidget {
   const VocabularyScreen({super.key});
 
@@ -21,13 +24,13 @@ class VocabularyScreen extends StatefulWidget {
 }
 
 class _VocabularyScreenState extends State<VocabularyScreen> {
-  final List<Word> _words = SampleData.words;
+  final _store = AppStore.instance;
   int _filter = 0; // 0 전체, 1 복습 필요, 2 외웠어요
 
-  List<Word> get _shown => switch (_filter) {
-    1 => _words.where((w) => !w.reviewed).toList(),
-    2 => _words.where((w) => w.reviewed).toList(),
-    _ => _words,
+  List<Word> _shown(List<Word> words) => switch (_filter) {
+    1 => words.where((w) => !w.reviewed).toList(),
+    2 => words.where((w) => w.reviewed).toList(),
+    _ => words,
   };
 
   Future<void> _addWord() async {
@@ -41,74 +44,132 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
       builder: (_) => const _AddWordSheet(),
     );
     if (word == null) return;
-    setState(() => _words.insert(0, word));
+    final added = await _store.addWord(word);
+    if (!added && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('"${word.text}"은(는) 이미 단어장에 있어요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
+  /// 발음 듣기: 누른 순간 바로 읽어요.
   void _speak(Word w) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('"${w.text}" 발음 듣기는 4단계에서 만들어요.'),
-        behavior: SnackBarBehavior.floating,
+    SentencePlayer.instance.stop();
+    tts.speak(w.text, lang: NativeVoice.us.lang, speed: 0.9);
+  }
+
+  Future<bool> _confirmDelete(Word w) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('"${w.text}"를 지울까요?', style: AppTextStyles.h2),
+        content: const Text('단어장에서 지워져요.', style: AppTextStyles.body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('지우기'),
+          ),
+        ],
       ),
     );
+    return ok == true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final shown = _shown;
-    final needReview = _words.where((w) => !w.reviewed).length;
-
-    return Stack(
-      children: [
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ScreenHeader(
-                  title: '단어장',
-                  trailing: Text(
-                    '모두 ${_words.length}개',
-                    style: AppTextStyles.caption,
-                  ),
+    return ValueListenableBuilder<List<Word>>(
+      valueListenable: _store.words,
+      builder: (context, words, _) {
+        final shown = _shown(words);
+        final needReview = words.where((w) => !w.reviewed).length;
+        return Stack(
+          children: [
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.screen,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                SegmentTabs(
-                  labels: ['전체', '복습 필요 $needReview', '외웠어요'],
-                  selected: _filter,
-                  onChanged: (i) => setState(() => _filter = i),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Expanded(
-                  child: shown.isEmpty
-                      ? _Empty(filter: _filter)
-                      : ListView.separated(
-                          padding: const EdgeInsets.only(bottom: 96),
-                          itemCount: shown.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.md),
-                          itemBuilder: (_, i) => _WordCard(
-                            word: shown[i],
-                            onSpeak: () => _speak(shown[i]),
-                            onToggle: () => setState(
-                              () => shown[i].reviewed = !shown[i].reviewed,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ScreenHeader(
+                      title: '단어장',
+                      trailing: Text(
+                        '모두 ${words.length}개',
+                        style: AppTextStyles.caption,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    SegmentTabs(
+                      labels: ['전체', '복습 필요 $needReview', '외웠어요'],
+                      selected: _filter,
+                      onChanged: (i) => setState(() => _filter = i),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (shown.isNotEmpty)
+                      Text('카드를 왼쪽으로 밀면 지울 수 있어요', style: AppTextStyles.small),
+                    const SizedBox(height: AppSpacing.sm),
+                    Expanded(
+                      child: shown.isEmpty
+                          ? _Empty(filter: _filter)
+                          : ListView.separated(
+                              padding: const EdgeInsets.only(bottom: 96),
+                              itemCount: shown.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: AppSpacing.md),
+                              itemBuilder: (_, i) {
+                                final w = shown[i];
+                                return Dismissible(
+                                  key: ObjectKey(w),
+                                  direction: DismissDirection.endToStart,
+                                  confirmDismiss: (_) => _confirmDelete(w),
+                                  onDismissed: (_) => _store.deleteWord(w),
+                                  background: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(
+                                      right: AppSpacing.xl,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.error.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      borderRadius: AppRadius.cardBorder,
+                                    ),
+                                    child: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                  child: _WordCard(
+                                    word: w,
+                                    onSpeak: () => _speak(w),
+                                    onToggle: () => _store.toggleReviewed(w),
+                                  ),
+                                );
+                              },
                             ),
-                          ),
-                        ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-        // 오른쪽 아래 "+ 단어 추가" 버튼
-        Positioned(
-          right: AppSpacing.screen,
-          bottom: AppSpacing.screen,
-          child: _AddButton(onPressed: _addWord),
-        ),
-      ],
+            Positioned(
+              right: AppSpacing.screen,
+              bottom: AppSpacing.screen,
+              child: _AddButton(onPressed: _addWord),
+            ),
+          ],
+        );
+      },
     );
   }
 }

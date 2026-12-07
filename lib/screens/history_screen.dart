@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_data.dart';
 import '../models/reading_record.dart';
+import '../services/app_store.dart';
+import '../services/recording_time.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -12,10 +13,12 @@ import '../widgets/genre_cover.dart';
 import '../widgets/record_tile.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/segment_tabs.dart';
+import 'edit_text_screen.dart';
+import 'playback_screen.dart';
 
 /// 학습 기록 화면
-/// 2단계: 예시 기록으로 모양만 보여줘요.
-/// 4단계에서 "다시 듣기", 5단계에서 실제 저장 기록을 붙여요.
+/// 휴대폰에 저장된 낭독 기록을 날짜별·제목별로 보여주고,
+/// 기록마다 다시 듣기·고치기·지우기를 할 수 있어요.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -26,7 +29,7 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   int _view = 0; // 0 날짜별, 1 제목별
 
-  List<ReadingRecord> get _records => SampleData.records;
+  List<ReadingRecord> _records = const [];
 
   void _openDetail(List<ReadingRecord> records) {
     showModalBottomSheet<void>(
@@ -42,6 +45,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<ReadingRecord>>(
+      valueListenable: AppStore.instance.records,
+      builder: (context, records, _) {
+        _records = records;
+        return _buildList(context);
+      },
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -183,14 +196,14 @@ class _SummaryCard extends StatelessWidget {
           children: [
             cell(
               Icons.today_rounded,
-              '오늘',
-              DateText.minutes(SampleData.todayMinutes),
+              '오늘 녹음',
+              RecordingTime.format(RecordingTime.instance.today.value),
             ),
             const VerticalDivider(color: AppColors.border, width: 1),
             cell(
               Icons.schedule_rounded,
-              '누적 시간',
-              DateText.minutes(SampleData.totalMinutes),
+              '누적 녹음',
+              RecordingTime.format(RecordingTime.instance.total.value),
             ),
             const VerticalDivider(color: AppColors.border, width: 1),
             cell(Icons.mic_rounded, '낭독 횟수', '$count번'),
@@ -299,9 +312,36 @@ class _SentencesCard extends StatelessWidget {
 
   final ReadingRecord record;
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('이 기록을 지울까요?', style: AppTextStyles.h2),
+        content: Text(
+          '"${record.title}" 기록과 문장이 지워져요. 되돌릴 수 없어요.',
+          style: AppTextStyles.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('지우기'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    Navigator.of(context).pop(); // 자세히 보기 창 닫기
+    await AppStore.instance.deleteRecord(record.id);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isUs = record.voice == 'en-US';
+    final isUs = record.voice == NativeVoice.us;
     return CommonCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,17 +400,41 @@ class _SentencesCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              IconButton(
+                tooltip: '기록 지우기',
+                onPressed: () => _confirmDelete(context),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.textHint,
+                ),
+              ),
+              IconButton(
+                tooltip: '문장 고치기',
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  nav.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EditTextScreen(record: record),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
+              ),
               SizedBox(
                 height: 44,
                 child: SecondaryButton(
-                  label: '다시 듣기',
+                  label: '듣기',
                   icon: Icons.play_arrow_rounded,
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('원어민 음성 다시 듣기는 4단계에서 만들어요.'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  ),
+                  onPressed: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    nav.push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PlaybackScreen(recordId: record.id),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],

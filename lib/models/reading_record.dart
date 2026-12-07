@@ -4,36 +4,120 @@ import 'genre.dart';
 class SentencePair {
   const SentencePair({required this.recognized, required this.corrected});
 
+  /// 음성 인식이 받아 적은 문장 (직접 추가한 문장은 빈칸)
   final String recognized;
+
+  /// 아이가 고친 최종 문장 (원어민 음성으로 읽어 줄 문장)
   final String corrected;
 
   bool get wasEdited => recognized.trim() != corrected.trim();
+
+  Map<String, dynamic> toJson() => {'r': recognized, 'c': corrected};
+
+  factory SentencePair.fromJson(Map<String, dynamic> j) => SentencePair(
+    recognized: (j['r'] as String?) ?? '',
+    corrected: (j['c'] as String?) ?? '',
+  );
 }
 
-/// 낭독 기록 한 건
-/// (2단계까지는 화면 모양 확인용. 5단계에서 휴대폰에 저장해요.)
+/// 원어민 음성 종류
+enum NativeVoice {
+  us('en-US', '미국식', '🇺🇸'),
+  uk('en-GB', '영국식', '🇬🇧');
+
+  const NativeVoice(this.lang, this.label, this.flag);
+
+  final String lang;
+  final String label;
+  final String flag;
+
+  static NativeVoice fromLang(String? lang) =>
+      lang == uk.lang ? NativeVoice.uk : NativeVoice.us;
+}
+
+/// 낭독 기록 한 건 (휴대폰에 저장돼요)
 class ReadingRecord {
   const ReadingRecord({
+    required this.id,
     required this.title,
     required this.genre,
     required this.date,
     required this.seconds,
     required this.sentences,
-    this.voice = 'en-US',
+    this.script,
+    this.voice = NativeVoice.us,
+    this.speed = 1.0,
   });
 
+  /// 기록마다 다른 번호 (만든 시각)
+  final String id;
   final String title;
   final Genre genre;
   final DateTime date;
 
-  /// 낭독한 시간(초)
+  /// 녹음한 시간(초)
   final int seconds;
   final List<SentencePair> sentences;
 
-  /// 다시 듣기 때 쓸 원어민 음성 (en-US 미국식 / en-GB 영국식)
-  final String voice;
+  /// 샘플 동화를 읽었으면 그 원문
+  final String? script;
+
+  /// 다시 듣기 때 쓸 원어민 음성과 빠르기 (A안: 소리 파일 대신 설정만 저장)
+  final NativeVoice voice;
+  final double speed;
 
   int get sentenceCount => sentences.length;
+
+  /// 원어민 음성으로 읽어 줄 문장들
+  List<String> get finalSentences => sentences
+      .map((s) => s.corrected.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+
+  ReadingRecord copyWith({
+    List<SentencePair>? sentences,
+    NativeVoice? voice,
+    double? speed,
+  }) => ReadingRecord(
+    id: id,
+    title: title,
+    genre: genre,
+    date: date,
+    seconds: seconds,
+    sentences: sentences ?? this.sentences,
+    script: script,
+    voice: voice ?? this.voice,
+    speed: speed ?? this.speed,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'genre': genre.name,
+    'date': date.toIso8601String(),
+    'seconds': seconds,
+    'sentences': sentences.map((s) => s.toJson()).toList(),
+    if (script != null) 'script': script,
+    'voice': voice.lang,
+    'speed': speed,
+  };
+
+  factory ReadingRecord.fromJson(Map<String, dynamic> j) => ReadingRecord(
+    id: j['id'] as String,
+    title: j['title'] as String,
+    genre: Genre.values.firstWhere(
+      (g) => g.name == j['genre'],
+      orElse: () => Genre.etc,
+    ),
+    date: DateTime.parse(j['date'] as String),
+    seconds: (j['seconds'] as num?)?.toInt() ?? 0,
+    sentences: ((j['sentences'] as List?) ?? [])
+        .map((e) => SentencePair.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList(),
+    script: j['script'] as String?,
+    voice: NativeVoice.fromLang(j['voice'] as String?),
+    speed: (j['speed'] as num?)?.toDouble() ?? 1.0,
+  );
 }
 
 /// 낭독을 시작할 때 정한 제목 (+ 샘플 동화면 영어 본문)

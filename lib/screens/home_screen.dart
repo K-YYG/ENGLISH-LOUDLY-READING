@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/sample_data.dart';
+import '../models/reading_record.dart';
+import '../models/word.dart';
+import '../services/app_store.dart';
 import '../services/recording_time.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -10,6 +12,7 @@ import '../widgets/common_card.dart';
 import '../widgets/record_tile.dart';
 import '../widgets/section_header.dart';
 import '../widgets/word_chip.dart';
+import 'playback_screen.dart';
 import '../utils/date_text.dart';
 
 /// 홈 화면
@@ -29,13 +32,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 예시 데이터 (5단계에서 실제 저장 데이터로 바뀜)
-    final recent = SampleData.records.take(2).toList();
-    final weakWords = SampleData.words
-        .where((w) => !w.reviewed)
-        .map((w) => w.text)
-        .toList();
-
     return Stack(
       children: [
         // 왼쪽 아래 은은한 배경 물결 (레퍼런스 분위기)
@@ -77,35 +73,74 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xxl),
               SectionHeader(title: '최근 학습', onMore: onOpenHistory),
               const SizedBox(height: AppSpacing.md),
-              for (final record in recent) ...[
-                RecordTile(
-                  record: record,
-                  subtitle:
-                      '${DateText.relative(record.date)}'
-                      ' · ${record.sentenceCount}문장 · ${record.genre.label}',
-                  onTap: onOpenHistory,
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
+              ValueListenableBuilder<List<ReadingRecord>>(
+                valueListenable: AppStore.instance.records,
+                builder: (context, records, _) {
+                  if (records.isEmpty) {
+                    return const _EmptyNote(
+                      icon: Icons.auto_stories_outlined,
+                      text: '아직 기록이 없어요.\n"낭독 시작"을 눌러 첫 낭독을 해 보세요!',
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final record in records.take(2)) ...[
+                        RecordTile(
+                          record: record,
+                          subtitle:
+                              '${DateText.relative(record.date)}'
+                              ' · ${record.sentenceCount}문장 · 눌러서 듣기',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  PlaybackScreen(recordId: record.id),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                    ],
+                  );
+                },
+              ),
               const SizedBox(height: AppSpacing.lg),
               SectionHeader(title: '취약 단어', onMore: onOpenVocabulary),
               const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  itemCount: weakWords.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: AppSpacing.sm),
-                  itemBuilder: (_, i) => Center(
-                    child: WordChip(
-                      label: weakWords[i],
-                      color: WordChip.rotation[i % WordChip.rotation.length],
+              ValueListenableBuilder<List<Word>>(
+                valueListenable: AppStore.instance.words,
+                builder: (context, words, _) {
+                  final weakWords = words
+                      .where((w) => !w.reviewed)
+                      .map((w) => w.text)
+                      .toList();
+                  if (weakWords.isEmpty) {
+                    return _EmptyNote(
+                      icon: Icons.menu_book_outlined,
+                      text: words.isEmpty
+                          ? '모르는 단어를 단어장에 모아 보세요.'
+                          : '복습할 단어가 없어요. 모두 외웠어요!',
                       onTap: onOpenVocabulary,
+                    );
+                  }
+                  return SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      itemCount: weakWords.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(width: AppSpacing.sm),
+                      itemBuilder: (_, i) => Center(
+                        child: WordChip(
+                          label: weakWords[i],
+                          color:
+                              WordChip.rotation[i % WordChip.rotation.length],
+                          onTap: onOpenVocabulary,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -325,6 +360,29 @@ class _TimeText extends StatelessWidget {
           style: AppTextStyles.h1.copyWith(fontSize: 22, height: 1.2),
         ),
       ],
+    );
+  }
+}
+
+/// 비어 있을 때 안내 한 줄
+class _EmptyNote extends StatelessWidget {
+  const _EmptyNote({required this.icon, required this.text, this.onTap});
+
+  final IconData icon;
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.textHint),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: Text(text, style: AppTextStyles.caption)),
+        ],
+      ),
     );
   }
 }

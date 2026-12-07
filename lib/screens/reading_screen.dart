@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import '../app_version.dart';
-import '../data/sample_data.dart';
 import '../models/reading_record.dart';
+import '../services/app_store.dart';
 import '../services/recording_time.dart';
 import '../services/speech_service.dart';
 import '../theme/app_colors.dart';
@@ -17,6 +17,7 @@ import '../widgets/common_card.dart';
 import '../widgets/genre_cover.dart';
 import '../widgets/mic_notice_sheet.dart';
 import '../widgets/title_sheet.dart';
+import 'edit_text_screen.dart';
 
 /// 낭독 화면
 /// 3단계: 실제 마이크로 30초 동안 듣고, 인식된 영어 문장을 보여줘요.
@@ -93,7 +94,7 @@ class ReadingScreenState extends State<ReadingScreen>
   List<ReadingSetup> _previousTitles() {
     final seen = <String>{};
     final list = <ReadingSetup>[];
-    for (final r in SampleData.records) {
+    for (final r in AppStore.instance.records.value) {
       if (seen.add(r.title)) {
         list.add(ReadingSetup(title: r.title, genre: r.genre));
       }
@@ -203,12 +204,46 @@ class ReadingScreenState extends State<ReadingScreen>
     });
     final segments = await _speech.finish();
     if (!mounted) return;
+    final sentences = SpeechService.toSentences(segments);
+    // 인식된 문장이 있으면 바로 기록에 저장해요. (고치면 같은 기록이 바뀌어요)
+    String? recordId;
+    final setup = _setup;
+    if (sentences.isNotEmpty && setup != null) {
+      final now = DateTime.now();
+      final record = ReadingRecord(
+        id: now.microsecondsSinceEpoch.toString(),
+        title: setup.title,
+        genre: setup.genre,
+        date: now,
+        seconds: seconds,
+        script: setup.script,
+        sentences: [
+          for (final t in sentences) SentencePair(recognized: t, corrected: t),
+        ],
+      );
+      recordId = record.id;
+      await AppStore.instance.saveRecord(record);
+      if (!mounted) return;
+    }
     setState(() {
       _readSeconds = seconds;
-      _sentences = SpeechService.toSentences(segments);
+      _sentences = sentences;
+      _recordId = recordId;
       _phase = _Phase.result;
       _left = RecordingTime.perTake.inSeconds;
     });
+  }
+
+  String? _recordId; // 방금 저장한 기록
+
+  /// 문장 고치기 화면으로
+  void _openEdit() {
+    final id = _recordId;
+    final record = id == null ? null : AppStore.instance.recordById(id);
+    if (record == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => EditTextScreen(record: record)),
+    );
   }
 
   /// 결과 없이 처음으로
@@ -288,6 +323,7 @@ class ReadingScreenState extends State<ReadingScreen>
               seconds: _readSeconds,
               debugLog: List.of(_speech.debugLog),
               onReadAgain: _readAgain,
+              onEdit: _recordId == null ? null : _openEdit,
               onNew: () {
                 setState(() => _phase = _Phase.idle);
                 startFlow();
@@ -581,6 +617,7 @@ class _ResultView extends StatelessWidget {
     required this.seconds,
     required this.debugLog,
     required this.onReadAgain,
+    required this.onEdit,
     required this.onNew,
   });
 
@@ -589,6 +626,7 @@ class _ResultView extends StatelessWidget {
   final int seconds;
   final List<String> debugLog;
   final VoidCallback onReadAgain;
+  final VoidCallback? onEdit;
   final VoidCallback onNew;
 
   @override
@@ -682,7 +720,7 @@ class _ResultView extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  '잘못 인식된 단어는 다음 단계(문장 고치기)에서 직접 고칠 수 있어요.',
+                  '기록에 저장했어요. 잘못 인식된 단어는 "문장 고치기"에서 고칠 수 있어요.',
                   style: AppTextStyles.small,
                 ),
               ],
@@ -717,22 +755,43 @@ class _ResultView extends StatelessWidget {
             AppSpacing.screen,
             AppSpacing.xl,
           ),
-          child: Row(
+          child: Column(
             children: [
-              Expanded(
-                child: SecondaryButton(
-                  label: '다시 읽기',
-                  icon: Icons.replay_rounded,
-                  onPressed: onReadAgain,
+              if (onEdit != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: '문장 고치고 원어민 발음 듣기',
+                    icon: Icons.edit_rounded,
+                    onPressed: onEdit,
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: PrimaryButton(
-                  label: '새 낭독',
-                  icon: Icons.add_rounded,
-                  onPressed: onNew,
-                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: SecondaryButton(
+                      label: '다시 읽기',
+                      icon: Icons.replay_rounded,
+                      onPressed: onReadAgain,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: onEdit == null
+                        ? PrimaryButton(
+                            label: '새 낭독',
+                            icon: Icons.add_rounded,
+                            onPressed: onNew,
+                          )
+                        : SecondaryButton(
+                            label: '새 낭독',
+                            icon: Icons.add_rounded,
+                            onPressed: onNew,
+                          ),
+                  ),
+                ],
               ),
             ],
           ),

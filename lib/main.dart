@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/history_screen.dart';
+import 'services/app_store.dart';
 import 'services/recording_time.dart';
 import 'screens/home_screen.dart';
 import 'screens/reading_screen.dart';
@@ -13,6 +14,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 오늘 녹음한 시간·누적 시간을 먼저 불러와요.
   await RecordingTime.instance.load();
+  // 휴대폰에 저장된 낭독 기록과 단어장을 불러와요.
+  await AppStore.instance.load();
   runApp(const ReadSpeakApp());
 }
 
