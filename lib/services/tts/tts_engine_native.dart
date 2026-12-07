@@ -12,6 +12,9 @@ class NativeTtsEngine implements TtsEngine {
   int _token = 0;
   bool _ready = false;
 
+  @override
+  final List<String> debugLog = [];
+
   Future<void> _init() async {
     if (_ready) return;
     _ready = true;
@@ -49,6 +52,7 @@ class NativeTtsEngine implements TtsEngine {
     required String lang,
     required double speed,
     VoidCallback? onDone,
+    ValueChanged<String>? onError,
   }) {
     final token = ++_token;
     () async {
@@ -59,7 +63,13 @@ class NativeTtsEngine implements TtsEngine {
       // 휴대폰은 0.5가 보통 빠르기라서 절반으로 맞춰요.
       await _tts.setSpeechRate((speed * 0.5).clamp(0.1, 1.0));
       _onDone = onDone;
-      await _tts.speak(text);
+      try {
+        await _tts.speak(text);
+        debugLog.add('speak $lang');
+      } catch (e) {
+        debugLog.add('speak 오류: $e');
+        onError?.call('$e');
+      }
     }();
   }
 

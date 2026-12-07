@@ -47,6 +47,9 @@ class ReadingRecord {
     this.script,
     this.voice = NativeVoice.us,
     this.speed = 1.0,
+    this.score,
+    this.wrongWords,
+    this.totalWords,
   });
 
   /// 기록마다 다른 번호 (만든 시각)
@@ -65,6 +68,12 @@ class ReadingRecord {
   /// 다시 듣기 때 쓸 원어민 음성과 빠르기 (A안: 소리 파일 대신 설정만 저장)
   final NativeVoice voice;
   final double speed;
+
+  /// 낭독 점수 (원문이 있는 샘플 동화일 때만)
+  /// 틀린 단어 5개까지 100점, 이후 1개당 -2점
+  final int? score;
+  final int? wrongWords;
+  final int? totalWords;
 
   int get sentenceCount => sentences.length;
 
@@ -88,6 +97,9 @@ class ReadingRecord {
     script: script,
     voice: voice ?? this.voice,
     speed: speed ?? this.speed,
+    score: score,
+    wrongWords: wrongWords,
+    totalWords: totalWords,
   );
 
   Map<String, dynamic> toJson() => {
@@ -100,6 +112,9 @@ class ReadingRecord {
     if (script != null) 'script': script,
     'voice': voice.lang,
     'speed': speed,
+    if (score != null) 'score': score,
+    if (wrongWords != null) 'wrong': wrongWords,
+    if (totalWords != null) 'words': totalWords,
   };
 
   factory ReadingRecord.fromJson(Map<String, dynamic> j) => ReadingRecord(
@@ -117,6 +132,9 @@ class ReadingRecord {
     script: j['script'] as String?,
     voice: NativeVoice.fromLang(j['voice'] as String?),
     speed: (j['speed'] as num?)?.toDouble() ?? 1.0,
+    score: (j['score'] as num?)?.toInt(),
+    wrongWords: (j['wrong'] as num?)?.toInt(),
+    totalWords: (j['words'] as num?)?.toInt(),
   );
 }
 

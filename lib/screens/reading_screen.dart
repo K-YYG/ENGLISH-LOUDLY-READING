@@ -12,7 +12,9 @@ import '../services/speech_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/reading_score.dart';
 import '../widgets/common_button.dart';
+import '../widgets/score_badge.dart';
 import '../widgets/common_card.dart';
 import '../widgets/genre_cover.dart';
 import '../widgets/mic_notice_sheet.dart';
@@ -204,7 +206,16 @@ class ReadingScreenState extends State<ReadingScreen>
     });
     final segments = await _speech.finish();
     if (!mounted) return;
-    final sentences = SpeechService.toSentences(segments);
+    final setupNow = _setup;
+    final script = setupNow?.script;
+    final heard = segments.join(' ');
+    // 원문이 있으면: 원문 문장에 맞춰 나누고(고치기 쉽게) 점수도 내요.
+    final sentences = script != null
+        ? splitLikeScript(script, heard)
+        : SpeechService.toSentences(segments);
+    final score = script != null && heard.trim().isNotEmpty
+        ? ReadingScore.of(script, heard)
+        : null;
     // 인식된 문장이 있으면 바로 기록에 저장해요. (고치면 같은 기록이 바뀌어요)
     String? recordId;
     final setup = _setup;
@@ -217,6 +228,9 @@ class ReadingScreenState extends State<ReadingScreen>
         date: now,
         seconds: seconds,
         script: setup.script,
+        score: score?.points,
+        wrongWords: score?.wrongWords,
+        totalWords: score?.totalWords,
         sentences: [
           for (final t in sentences) SentencePair(recognized: t, corrected: t),
         ],
@@ -228,6 +242,7 @@ class ReadingScreenState extends State<ReadingScreen>
     setState(() {
       _readSeconds = seconds;
       _sentences = sentences;
+      _score = score;
       _recordId = recordId;
       _phase = _Phase.result;
       _left = RecordingTime.perTake.inSeconds;
@@ -235,6 +250,7 @@ class ReadingScreenState extends State<ReadingScreen>
   }
 
   String? _recordId; // 방금 저장한 기록
+  ReadingScore? _score; // 원문이 있을 때 점수
 
   /// 문장 고치기 화면으로
   void _openEdit() {
@@ -321,6 +337,7 @@ class ReadingScreenState extends State<ReadingScreen>
               setup: setup!,
               sentences: _sentences,
               seconds: _readSeconds,
+              score: _score,
               debugLog: List.of(_speech.debugLog),
               onReadAgain: _readAgain,
               onEdit: _recordId == null ? null : _openEdit,
@@ -615,6 +632,7 @@ class _ResultView extends StatelessWidget {
     required this.setup,
     required this.sentences,
     required this.seconds,
+    required this.score,
     required this.debugLog,
     required this.onReadAgain,
     required this.onEdit,
@@ -624,6 +642,7 @@ class _ResultView extends StatelessWidget {
   final ReadingSetup setup;
   final List<String> sentences;
   final int seconds;
+  final ReadingScore? score;
   final List<String> debugLog;
   final VoidCallback onReadAgain;
   final VoidCallback? onEdit;
@@ -659,31 +678,34 @@ class _ResultView extends StatelessWidget {
               if (empty)
                 const _NothingHeard()
               else ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: AppSpacing.md,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(AppRadius.input),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          '$seconds초 동안 ${sentences.length}문장을 읽었어요!',
-                          style: AppTextStyles.bodyBold,
+                if (score != null)
+                  ScoreCard(score: score!, seconds: seconds)
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.md,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(AppRadius.input),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.primary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            '$seconds초 동안 ${sentences.length}문장을 읽었어요!',
+                            style: AppTextStyles.bodyBold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 const SizedBox(height: AppSpacing.lg),
                 CommonCard(
                   child: Column(
@@ -730,14 +752,16 @@ class _ResultView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('원문 (비교해 보세요)', style: AppTextStyles.caption),
-                      const SizedBox(height: AppSpacing.sm),
                       Text(
-                        setup.script!,
-                        style: AppTextStyles.body.copyWith(
-                          color: AppColors.textSub,
-                          height: 1.6,
-                        ),
+                        score != null && score!.wrongWords > 0
+                            ? '원문 · 놓친 단어는 주황색이에요'
+                            : '원문 (비교해 보세요)',
+                        style: AppTextStyles.caption,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      HighlightedScript(
+                        script: setup.script!,
+                        missed: score?.missedTokens ?? const {},
                       ),
                     ],
                   ),

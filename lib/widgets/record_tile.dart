@@ -6,6 +6,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import 'common_card.dart';
 import 'genre_cover.dart';
+import 'score_badge.dart';
 
 /// 낭독 기록 카드: 장르 표지 + 제목 + 한 줄 설명
 /// (홈의 최근 학습, 기록 화면에서 함께 써요)
@@ -50,6 +51,10 @@ class RecordTile extends StatelessWidget {
               ],
             ),
           ),
+          if (record.score != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            ScoreChip(points: record.score!),
+          ],
           const Icon(Icons.chevron_right_rounded, color: AppColors.textHint),
         ],
       ),

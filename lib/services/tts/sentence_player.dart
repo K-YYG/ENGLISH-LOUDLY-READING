@@ -18,6 +18,9 @@ class SentencePlayer {
   /// 읽는 중이면 true
   final playing = ValueNotifier<bool>(false);
 
+  /// 마지막으로 난 음성 오류 (없으면 null)
+  final lastError = ValueNotifier<String?>(null);
+
   List<String> _sentences = const [];
   NativeVoice _voice = NativeVoice.us;
   double _speed = 1.0;
@@ -42,6 +45,7 @@ class SentencePlayer {
     final i = (from ?? index.value).clamp(0, _sentences.length - 1);
     index.value = i;
     playing.value = true;
+    lastError.value = null;
     _speakCurrent();
   }
 
@@ -52,6 +56,11 @@ class SentencePlayer {
       lang: _voice.lang,
       speed: _speed,
       onDone: _next,
+      onError: (e) {
+        lastError.value = e;
+        _gap?.cancel();
+        playing.value = false;
+      },
     );
   }
 

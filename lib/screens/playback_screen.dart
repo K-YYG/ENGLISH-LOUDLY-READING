@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_version.dart';
 import '../models/reading_record.dart';
 import '../services/app_store.dart';
 import '../services/tts/sentence_player.dart';
+import '../services/tts/tts_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -126,6 +128,8 @@ class _PlaybackScreenState extends State<PlaybackScreen> {
                       onPressed: () => _player.play(0),
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _NoSoundHelp(player: _player),
                 ],
               ),
             ),
@@ -336,6 +340,111 @@ class _SpeedSliderState extends State<_SpeedSlider> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// 소리가 안 날 때 도움말 + 진단 기록
+class _NoSoundHelp extends StatefulWidget {
+  const _NoSoundHelp({required this.player});
+
+  final SentencePlayer player;
+
+  @override
+  State<_NoSoundHelp> createState() => _NoSoundHelpState();
+}
+
+class _NoSoundHelpState extends State<_NoSoundHelp> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: widget.player.lastError,
+      builder: (_, error, _) {
+        final open = _open || error != null;
+        return Container(
+          decoration: BoxDecoration(
+            color: error != null
+                ? AppColors.accent.withValues(alpha: 0.08)
+                : AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.input),
+            border: Border.all(
+              color: error != null ? AppColors.accent : AppColors.border,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: () => setState(() => _open = !_open),
+                borderRadius: BorderRadius.circular(AppRadius.input),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.volume_off_outlined,
+                        size: 20,
+                        color: error != null
+                            ? AppColors.accent
+                            : AppColors.textSub,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          error != null ? '소리를 내지 못했어요' : '소리가 안 나요?',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textMain,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        open
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: AppColors.textSub,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (open)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '• 휴대폰 소리(미디어 볼륨)를 올려 주세요\n'
+                        '• 아이폰은 옆면의 무음 스위치를 꺼 주세요 (무음이면 웹 음성이 안 나와요)\n'
+                        '• 블루투스 이어폰이 연결돼 있으면 그쪽으로 소리가 나요\n'
+                        '• ▶ 버튼을 직접 눌러 보세요',
+                        style: AppTextStyles.caption,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      SelectableText(
+                        '진단: $appVersionLabel\n'
+                        '${error != null ? "오류: $error\n" : ""}'
+                        '${tts.debugLog.join('\n')}',
+                        style: AppTextStyles.small.copyWith(
+                          fontSize: 11,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

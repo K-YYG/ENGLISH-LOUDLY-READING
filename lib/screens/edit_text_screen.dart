@@ -32,7 +32,6 @@ class _Row {
 }
 
 class _EditTextScreenState extends State<EditTextScreen> {
-  static const _maxLength = 200;
   final _player = SentencePlayer.instance;
   late final List<_Row> _rows = [
     for (final s in widget.record.sentences) _Row(s.recognized, s.corrected),
@@ -223,7 +222,6 @@ class _EditTextScreenState extends State<EditTextScreen> {
                     _SentenceField(
                       number: i + 1,
                       row: _rows[i],
-                      maxLength: _maxLength,
                       onRemove: () => _removeRow(i),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -287,18 +285,16 @@ class _EditTextScreenState extends State<EditTextScreen> {
   }
 }
 
-/// 문장 하나 입력창 + 글자 수 + 지우기
+/// 문장 하나 입력창 + 지우기
 class _SentenceField extends StatelessWidget {
   const _SentenceField({
     required this.number,
     required this.row,
-    required this.maxLength,
     required this.onRemove,
   });
 
   final int number;
   final _Row row;
-  final int maxLength;
   final VoidCallback onRemove;
 
   @override
@@ -316,24 +312,37 @@ class _SentenceField extends StatelessWidget {
             ),
           ),
         ),
-        Expanded(
-          child: TextField(
-            controller: row.controller,
-            maxLength: maxLength,
-            minLines: 2,
-            maxLines: 5,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.sentences,
-            style: AppTextStyles.body.copyWith(fontSize: 17, height: 1.5),
-            decoration: const InputDecoration(hintText: '영어 문장을 적어 주세요'),
-          ),
-        ),
+        Expanded(child: EditSentenceField(controller: row.controller)),
         IconButton(
           tooltip: '이 문장 지우기',
           onPressed: onRemove,
           icon: const Icon(Icons.close_rounded, color: AppColors.textHint),
         ),
       ],
+    );
+  }
+}
+
+/// 영어 문장 입력창
+/// 글자 수 제한을 두지 않아요. (제한이 있으면 인식된 긴 문장을
+/// 한 글자만 고쳐도 뒷부분이 잘려 나가요.) 내용에 맞춰 길게 늘어나요.
+class EditSentenceField extends StatelessWidget {
+  const EditSentenceField({super.key, required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      minLines: 2,
+      maxLines: null,
+      keyboardType: TextInputType.multiline,
+      autocorrect: false,
+      enableSuggestions: false,
+      textCapitalization: TextCapitalization.sentences,
+      style: AppTextStyles.body.copyWith(fontSize: 17, height: 1.5),
+      decoration: const InputDecoration(hintText: '영어 문장을 적어 주세요'),
     );
   }
 }

@@ -12,14 +12,18 @@ abstract class TtsEngine {
   /// [lang] (en-US / en-GB) 음성이 이 기기에 있는지
   Future<bool> hasVoice(String lang);
 
-  /// [text]를 읽어요. 다 읽으면 [onDone]을 불러요.
+  /// [text]를 읽어요. 다 읽으면 [onDone], 실패하면 [onError]를 불러요.
   /// 이 함수 안에서는 기다림(await) 없이 바로 읽기 시작해야 해요.
   void speak(
     String text, {
     required String lang,
     required double speed,
     VoidCallback? onDone,
+    ValueChanged<String>? onError,
   });
+
+  /// 진단 기록 (소리가 안 날 때 원인 찾기용)
+  List<String> get debugLog;
 
   /// 읽기를 멈춰요. (멈추면 onDone은 불리지 않아요)
   void stop();
