@@ -1,0 +1,207 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+
+/// 음성 인식 준비 결과
+enum SpeechSetup {
+  ready, // 사용 가능
+  unavailable, // 이 기기·브라우저에서 음성 인식을 쓸 수 없음
+  denied, // 마이크 허락을 받지 못함
+}
+
+/// 영어 음성 인식 도우미
+///
+/// ● 녹음 파일에 대해 (지침 7번)
+///   이 기능은 소리를 파일로 저장하지 않아요. 휴대폰·브라우저의 음성 인식
+///   기능에 소리를 바로 보내고 글자만 돌려받아요. 그래서 지울 임시 녹음
+///   파일이 생기지 않아요. 중단·오류·앱 나가기 때는 [cancel]로 듣기를
+///   바로 멈춰요.
+///
+/// ● 30초 동안 이어 듣기
+///   안드로이드는 말이 잠깐 멈추면 몇 초 만에 인식을 끝내 버려요.
+///   그래서 30초가 지나기 전에 끝나면, 그때까지 들은 문장을 모아 두고
+///   자동으로 다시 듣기 시작해요.
+class SpeechService {
+  final SpeechToText _stt = SpeechToText();
+
+  /// 지금까지 인식된 문장 조각이 바뀔 때마다 불러요 (화면에 실시간 표시용)
+  ValueChanged<List<String>>? onTextChanged;
+
+  /// 낭독 도중 마이크 허락이 거절되는 등 더 들을 수 없을 때 불러요
+  ValueChanged<SpeechSetup>? onFatalError;
+
+  bool _initialized = false;
+  bool _wantListening = false; // 30초가 끝나기 전까지 true
+  DateTime? _deadline;
+  int _session = 0; // 다시 듣기를 시작할 때마다 1씩 늘어요
+  final List<String> _segments = []; // 끝난 조각들
+  String _current = ''; // 지금 듣고 있는 조각
+  Completer<void>? _doneWaiter;
+
+  /// 영어 인식 언어 (웹은 en-US, 휴대폰은 en_US 형식)
+  static String get _locale => kIsWeb ? 'en-US' : 'en_US';
+
+  /// 지금까지 인식된 문장 조각 전체
+  List<String> get segments => [
+    ..._segments,
+    if (_current.trim().isNotEmpty) _current.trim(),
+  ];
+
+  /// 음성 인식을 준비해요. 처음 부를 때 마이크 허락 창이 떠요.
+  Future<SpeechSetup> init() async {
+    if (_initialized) return SpeechSetup.ready;
+    try {
+      _initialized = await _stt.initialize(
+        onError: _onError,
+        onStatus: _onStatus,
+        finalTimeout: const Duration(milliseconds: 1500),
+      );
+    } catch (_) {
+      _initialized = false;
+    }
+    if (_initialized) return SpeechSetup.ready;
+    try {
+      final permitted = await _stt.hasPermission;
+      return permitted ? SpeechSetup.unavailable : SpeechSetup.denied;
+    } catch (_) {
+      return SpeechSetup.unavailable;
+    }
+  }
+
+  /// [total] 동안 듣기 시작해요.
+  Future<void> start(Duration total) async {
+    _segments.clear();
+    _current = '';
+    _wantListening = true;
+    _deadline = DateTime.now().add(total);
+    onTextChanged?.call(segments);
+    await _listen();
+  }
+
+  Future<void> _listen() async {
+    final deadline = _deadline;
+    if (!_wantListening || deadline == null) return;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining < const Duration(milliseconds: 800)) return;
+
+    final session = ++_session;
+    _current = '';
+    try {
+      await _stt.listen(
+        onResult: (SpeechRecognitionResult r) {
+          if (session != _session) return; // 지난 조각의 늦은 결과는 무시
+          _current = r.recognizedWords;
+          onTextChanged?.call(segments);
+        },
+        listenOptions: SpeechListenOptions(
+          localeId: _locale,
+          listenMode: ListenMode.dictation,
+          partialResults: true,
+          cancelOnError: false,
+          autoPunctuation: true,
+          listenFor: remaining,
+          pauseFor: remaining,
+        ),
+      );
+    } catch (_) {
+      // 잠깐 실패하면 상태 알림(done)에서 다시 시도해요.
+    }
+  }
+
+  /// 지금 조각을 끝난 조각 목록에 옮겨요.
+  void _commitCurrent() {
+    final t = _current.trim();
+    if (t.isNotEmpty) _segments.add(t);
+    _current = '';
+  }
+
+  void _onStatus(String status) {
+    final done = status == SpeechToText.doneStatus || status == 'doneNoResult';
+    final stopped = status == SpeechToText.notListeningStatus;
+
+    if (!_wantListening) {
+      // "중단하기"/30초 끝: 마지막 결과(done)가 오면 기다림을 끝내요.
+      if (done) {
+        _doneWaiter?.complete();
+        _doneWaiter = null;
+      }
+      return;
+    }
+
+    // 30초 전에 인식이 저절로 끝났어요 (말이 잠깐 멈춤 등).
+    // 웹에서는 done이 오지 않을 때도 있어서 notListening도 함께 살펴요.
+    if (done || stopped) {
+      final session = _session;
+      // 마지막 결과가 도착할 시간을 조금 준 뒤 이어서 들어요.
+      Future.delayed(Duration(milliseconds: done ? 150 : 600), () {
+        if (!_wantListening || session != _session || _stt.isListening) {
+          return; // 이미 다시 듣는 중이거나 끝났어요.
+        }
+        _commitCurrent();
+        onTextChanged?.call(segments);
+        _listen();
+      });
+    }
+  }
+
+  void _onError(SpeechRecognitionError e) {
+    final msg = e.errorMsg.toLowerCase();
+    final denied =
+        msg.contains('permission') ||
+        msg.contains('not-allowed') ||
+        msg.contains('service-not-allowed') ||
+        msg.contains('insufficient');
+    if (denied) {
+      _wantListening = false;
+      onFatalError?.call(SpeechSetup.denied);
+    }
+    // 그 밖의 오류(말이 없음, 시간 초과 등)는 done 알림 뒤 다시 듣기로 이어가요.
+  }
+
+  /// 30초가 끝나거나 "중단하기"를 눌렀을 때: 마지막 결과까지 받고 돌려줘요.
+  Future<List<String>> finish() async {
+    _wantListening = false;
+    if (_stt.isListening) {
+      _doneWaiter = Completer<void>();
+      await _stt.stop();
+      // 마지막 결과가 올 때까지 최대 2초 기다려요.
+      await _doneWaiter?.future.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      );
+      _doneWaiter = null;
+    }
+    _commitCurrent();
+    return List.of(_segments);
+  }
+
+  /// 결과 없이 바로 멈춰요 (앱을 나가거나 화면을 떠날 때).
+  Future<void> cancel() async {
+    _wantListening = false;
+    _session++;
+    _segments.clear();
+    _current = '';
+    try {
+      await _stt.cancel();
+    } catch (_) {}
+  }
+
+  /// 인식된 조각들을 문장 단위로 나눠요.
+  /// 마침표·물음표·느낌표가 있으면 거기서 나누고, 없으면 조각 그대로 써요.
+  static List<String> toSentences(List<String> segments) {
+    final out = <String>[];
+    for (final seg in segments) {
+      final parts = seg
+          .split(RegExp(r'(?<=[.!?])\s+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty);
+      for (final p in parts) {
+        out.add(p[0].toUpperCase() + p.substring(1));
+      }
+    }
+    return out;
+  }
+}
