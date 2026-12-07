@@ -33,6 +33,18 @@ class SpeechService {
   /// 낭독 도중 마이크 허락이 거절되는 등 더 들을 수 없을 때 불러요
   ValueChanged<SpeechSetup>? onFatalError;
 
+  /// 진단 기록: 음성 인식이 보낸 신호를 시간 순서대로 남겨요.
+  /// (실제 기기에서 문제가 생겼을 때 원인을 찾기 위한 것)
+  final List<String> debugLog = [];
+  DateTime? _logStart;
+
+  void _log(String msg) {
+    final start = _logStart ??= DateTime.now();
+    final ms = DateTime.now().difference(start).inMilliseconds;
+    debugLog.add('${(ms / 1000).toStringAsFixed(1)}s $msg');
+    if (debugLog.length > 80) debugLog.removeAt(0);
+  }
+
   bool _initialized = false;
   bool _wantListening = false; // 30초가 끝나기 전까지 true
   DateTime? _deadline;
@@ -52,16 +64,22 @@ class SpeechService {
 
   /// 음성 인식을 준비해요. 처음 부를 때 마이크 허락 창이 떠요.
   Future<SpeechSetup> init() async {
-    if (_initialized) return SpeechSetup.ready;
+    if (_initialized) {
+      _log('init: 이미 준비됨');
+      return SpeechSetup.ready;
+    }
+    _log('init 시작 (web=$kIsWeb)');
     try {
       _initialized = await _stt.initialize(
         onError: _onError,
         onStatus: _onStatus,
         finalTimeout: const Duration(milliseconds: 1500),
       );
-    } catch (_) {
+    } catch (e) {
+      _log('init 예외: $e');
       _initialized = false;
     }
+    _log('init 결과: $_initialized');
     if (_initialized) return SpeechSetup.ready;
     try {
       final permitted = await _stt.hasPermission;
@@ -72,7 +90,14 @@ class SpeechService {
   }
 
   /// [total] 동안 듣기 시작해요.
+  /// 진단 기록을 비우고 새로 시작해요 (낭독 한 번마다).
+  void resetLog() {
+    debugLog.clear();
+    _logStart = DateTime.now();
+  }
+
   Future<void> start(Duration total) async {
+    _log('start ${total.inSeconds}초, locale=$_locale');
     _segments.clear();
     _current = '';
     _wantListening = true;
@@ -88,11 +113,16 @@ class SpeechService {
     if (remaining < const Duration(milliseconds: 800)) return;
 
     final session = ++_session;
+    _log('listen #$session (남은 ${remaining.inSeconds}초)');
     _current = '';
     try {
       await _stt.listen(
         onResult: (SpeechRecognitionResult r) {
           if (session != _session) return; // 지난 조각의 늦은 결과는 무시
+          _log(
+            '결과 #$session ${r.finalResult ? "final" : "partial"} '
+            '${r.recognizedWords.length}자',
+          );
           _current = r.recognizedWords;
           onTextChanged?.call(segments);
         },
@@ -106,7 +136,8 @@ class SpeechService {
           pauseFor: remaining,
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      _log('listen 예외: $e');
       // 잠깐 실패하면 상태 알림(done)에서 다시 시도해요.
     }
   }
@@ -119,6 +150,7 @@ class SpeechService {
   }
 
   void _onStatus(String status) {
+    _log('상태: $status');
     final done = status == SpeechToText.doneStatus || status == 'doneNoResult';
     final stopped = status == SpeechToText.notListeningStatus;
 
@@ -148,6 +180,7 @@ class SpeechService {
   }
 
   void _onError(SpeechRecognitionError e) {
+    _log('오류: ${e.errorMsg} (permanent=${e.permanent})');
     final msg = e.errorMsg.toLowerCase();
     final denied =
         msg.contains('permission') ||
@@ -163,17 +196,22 @@ class SpeechService {
 
   /// 30초가 끝나거나 "중단하기"를 눌렀을 때: 마지막 결과까지 받고 돌려줘요.
   Future<List<String>> finish() async {
+    _log('finish (isListening=${_stt.isListening})');
     _wantListening = false;
-    if (_stt.isListening) {
-      _doneWaiter = Completer<void>();
+    // isListening이 false여도(브라우저가 "듣는 중" 신호를 아직 안 보냈을 때)
+    // 인식기가 켜져 있을 수 있어서 항상 멈춰요.
+    _doneWaiter = Completer<void>();
+    try {
       await _stt.stop();
-      // 마지막 결과가 올 때까지 최대 2초 기다려요.
-      await _doneWaiter?.future.timeout(
-        const Duration(seconds: 2),
-        onTimeout: () {},
-      );
-      _doneWaiter = null;
+    } catch (e) {
+      _log('stop 예외: $e');
     }
+    // 마지막 결과가 올 때까지 최대 2초 기다려요.
+    await _doneWaiter?.future.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => _log('마지막 결과 기다림 시간 초과'),
+    );
+    _doneWaiter = null;
     _commitCurrent();
     return List.of(_segments);
   }

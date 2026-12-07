@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/foundation.dart';
+
+import '../app_version.dart';
 import '../data/sample_data.dart';
 import '../models/reading_record.dart';
 import '../services/speech_service.dart';
@@ -31,6 +34,7 @@ class ReadingScreen extends StatefulWidget {
 enum _Phase {
   idle, // 시작 전
   preparing, // 마이크 준비 중
+  ready, // 준비 완료: 마이크 버튼을 누르면 바로 녹음 시작
   reading, // 듣는 중 (30초)
   finishing, // 마지막 결과 받는 중
   result, // 인식된 문장 보기
@@ -75,7 +79,11 @@ class ReadingScreenState extends State<ReadingScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      if (_phase == _Phase.reading || _phase == _Phase.preparing) _abort();
+      if (_phase == _Phase.reading ||
+          _phase == _Phase.preparing ||
+          _phase == _Phase.ready) {
+        _abort();
+      }
     }
   }
 
@@ -111,10 +119,16 @@ class ReadingScreenState extends State<ReadingScreen>
     await _begin(setup);
   }
 
+  /// 제목을 정한 뒤: 안내 → 음성 인식 준비 → "녹음 시작" 버튼 기다리기
+  ///
+  /// 녹음은 반드시 아이가 버튼을 누른 그 순간에 시작해요.
+  /// (아이폰 사파리 등은 화면을 직접 누른 순간에만 음성 인식을 허락해요.
+  ///  안내 창·준비를 거친 뒤 자동으로 시작하면 조용히 실패해요.)
   Future<void> _begin(ReadingSetup setup) async {
     final agreed = await showMicNoticeIfNeeded(context);
     if (!agreed || !mounted) return;
 
+    _speech.resetLog();
     setState(() {
       _setup = setup;
       _phase = _Phase.preparing;
@@ -130,10 +144,19 @@ class ReadingScreenState extends State<ReadingScreen>
       _showProblem(ready);
       return;
     }
+    setState(() => _phase = _Phase.ready);
+  }
 
-    setState(() => _phase = _Phase.reading);
+  /// "녹음 시작" 버튼(또는 마이크 원)을 누른 순간 불려요.
+  /// 기다림(await) 없이 곧바로 음성 인식을 시작해야 해요.
+  void _startRecording() {
+    if (_phase != _Phase.ready) return;
     final started = DateTime.now();
-    await _speech.start(const Duration(seconds: ReadingScreen.readingSeconds));
+    _readSecondsStart = started;
+    // ① 먼저 녹음 시작 (누른 순간 안에서)
+    _speech.start(const Duration(seconds: ReadingScreen.readingSeconds));
+    // ② 그다음 화면 바꾸기
+    setState(() => _phase = _Phase.reading);
 
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -146,7 +169,6 @@ class ReadingScreenState extends State<ReadingScreen>
         setState(() => _left = left);
       }
     });
-    _readSecondsStart = started;
   }
 
   DateTime? _readSecondsStart;
@@ -194,7 +216,21 @@ class ReadingScreenState extends State<ReadingScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('음성 인식을 시작할 수 없어요', style: AppTextStyles.h2),
-        content: Text(text, style: AppTextStyles.body),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: AppTextStyles.body),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '진단: $appVersionLabel · ${_platformLabel()}\n'
+                '${_speech.debugLog.join('\n')}',
+                style: AppTextStyles.small.copyWith(fontSize: 11),
+              ),
+            ],
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -214,6 +250,7 @@ class ReadingScreenState extends State<ReadingScreen>
               setup: _setup!,
               sentences: _sentences,
               seconds: _readSeconds,
+              debugLog: List.of(_speech.debugLog),
               onReadAgain: _readAgain,
               onNew: () {
                 setState(() => _phase = _Phase.idle);
@@ -227,6 +264,7 @@ class ReadingScreenState extends State<ReadingScreen>
   Widget _buildReading(BuildContext context) {
     final setup = _setup;
     final active = _phase == _Phase.reading;
+    final ready = _phase == _Phase.ready;
     final busy = _phase == _Phase.preparing || _phase == _Phase.finishing;
     final showSetup = setup != null && _phase != _Phase.idle;
     final progress = _left / ReadingScreen.readingSeconds;
@@ -250,10 +288,16 @@ class ReadingScreenState extends State<ReadingScreen>
             height: 48,
             child: showSetup
                 ? _TitlePill(setup: setup)
-                : Text('읽고 싶은 영어 글을 준비하세요', style: AppTextStyles.caption),
+                : Text(
+                    '읽고 싶은 영어 글을 준비하세요 · $appVersionLabel',
+                    style: AppTextStyles.caption,
+                  ),
           ),
           const Spacer(),
-          _MicRing(progress: progress, active: active),
+          GestureDetector(
+            onTap: ready ? _startRecording : null,
+            child: _MicRing(progress: progress, active: active || ready),
+          ),
           const SizedBox(height: AppSpacing.xl),
           Text(
             '00:${_left.toString().padLeft(2, '0')}',
@@ -267,6 +311,7 @@ class ReadingScreenState extends State<ReadingScreen>
           const SizedBox(height: AppSpacing.xs),
           Text(switch (_phase) {
             _Phase.preparing => '마이크를 준비하고 있어요…',
+            _Phase.ready => '준비됐어요!',
             _Phase.reading => '남은 시간',
             _Phase.finishing => '문장을 정리하고 있어요…',
             _ => '한 번에 30초씩 읽어요',
@@ -296,6 +341,8 @@ class ReadingScreenState extends State<ReadingScreen>
                     child: Text(
                       active
                           ? '영어를 자연스럽게\n읽어 주세요!'
+                          : ready
+                          ? '"녹음 시작"을 누르고\n바로 읽기 시작하세요'
                           : '버튼을 누르고 제목을 정하면\n낭독이 시작돼요',
                       textAlign: TextAlign.center,
                       style: AppTextStyles.body.copyWith(
@@ -309,7 +356,13 @@ class ReadingScreenState extends State<ReadingScreen>
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
             child: SizedBox(
               width: double.infinity,
-              child: active || busy
+              child: ready
+                  ? PrimaryButton(
+                      label: '녹음 시작',
+                      icon: Icons.mic_rounded,
+                      onPressed: _startRecording,
+                    )
+                  : active || busy
                   ? PrimaryButton(
                       label: _phase == _Phase.finishing ? '정리 중…' : '중단하기',
                       icon: Icons.stop_rounded,
@@ -335,6 +388,7 @@ class _ResultView extends StatelessWidget {
     required this.setup,
     required this.sentences,
     required this.seconds,
+    required this.debugLog,
     required this.onReadAgain,
     required this.onNew,
   });
@@ -342,6 +396,7 @@ class _ResultView extends StatelessWidget {
   final ReadingSetup setup;
   final List<String> sentences;
   final int seconds;
+  final List<String> debugLog;
   final VoidCallback onReadAgain;
   final VoidCallback onNew;
 
@@ -440,6 +495,8 @@ class _ResultView extends StatelessWidget {
                   style: AppTextStyles.small,
                 ),
               ],
+              const SizedBox(height: AppSpacing.xl),
+              _DebugPanel(log: debugLog, startOpen: empty),
             ],
           ),
         ),
@@ -471,6 +528,79 @@ class _ResultView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+String _platformLabel() =>
+    kIsWeb ? '웹 (${defaultTargetPlatform.name})' : defaultTargetPlatform.name;
+
+/// 진단 정보: 음성 인식이 보낸 신호 기록 (문제 찾기용)
+class _DebugPanel extends StatefulWidget {
+  const _DebugPanel({required this.log, required this.startOpen});
+
+  final List<String> log;
+  final bool startOpen;
+
+  @override
+  State<_DebugPanel> createState() => _DebugPanelState();
+}
+
+class _DebugPanelState extends State<_DebugPanel> {
+  late bool _open = widget.startOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text =
+        '$appVersionLabel · ${_platformLabel()}\n${widget.log.join('\n')}';
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.input),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            borderRadius: BorderRadius.circular(AppRadius.input),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.bug_report_outlined,
+                    size: 18,
+                    color: AppColors.textSub,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text('진단 정보', style: AppTextStyles.caption)),
+                  Icon(
+                    _open
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: AppColors.textSub,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: SelectableText(
+                text,
+                style: AppTextStyles.small.copyWith(fontSize: 11, height: 1.5),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
