@@ -36,10 +36,15 @@ class ReadingRecord {
   int get sentenceCount => sentences.length;
 }
 
-/// 낭독을 시작할 때 정한 제목과 표지
+/// 낭독을 시작할 때 정한 제목 (+ 샘플 동화면 영어 본문)
 class ReadingSetup {
-  const ReadingSetup({required this.title, required this.genre});
+  const ReadingSetup({required this.title, required this.genre, this.script});
 
   final String title;
+
+  /// 기록 카드의 표지 모양 (샘플 동화 = 동화·그림책, 내 자료 = 기타)
   final Genre genre;
+
+  /// 보면서 읽을 영어 본문 (샘플 동화일 때만)
+  final String? script;
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/sample_data.dart';
+import '../services/recording_time.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
@@ -63,11 +64,10 @@ class HomeScreen extends StatelessWidget {
               const _TopBar(),
               const SizedBox(height: AppSpacing.xl),
               const _Greeting(),
-              const SizedBox(height: AppSpacing.xl),
-              const _StudyTimeCard(
-                todayMinutes: SampleData.todayMinutes,
-                totalMinutes: SampleData.totalMinutes,
-              ),
+              const SizedBox(height: AppSpacing.lg),
+              const _HowToCard(),
+              const SizedBox(height: AppSpacing.lg),
+              const _StudyTimeCard(),
               const SizedBox(height: AppSpacing.xl),
               PrimaryButton(
                 label: '낭독 시작',
@@ -181,18 +181,79 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-/// 오늘의 낭독 시간 | 누적 시간
-class _StudyTimeCard extends StatelessWidget {
-  const _StudyTimeCard({
-    required this.todayMinutes,
-    required this.totalMinutes,
-  });
+/// 사용법 (처음 쓰는 아이도 알 수 있게)
+class _HowToCard extends StatelessWidget {
+  const _HowToCard();
 
-  final int todayMinutes;
-  final int totalMinutes;
+  static const _steps = [
+    (Icons.play_circle_outline_rounded, '"낭독 시작"을 누르고 제목을 정하거나 샘플 동화를 골라요'),
+    (Icons.mic_none_rounded, '"녹음 시작"을 누르고 40초 동안 소리 내어 읽어요'),
+    (Icons.fact_check_outlined, '인식된 문장을 확인하고 원문과 비교해요'),
+    (Icons.timer_outlined, '녹음은 하루에 10분까지 할 수 있어요'),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        borderRadius: AppRadius.cardBorder,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '이렇게 사용해요',
+            style: AppTextStyles.bodyBold.copyWith(color: AppColors.primary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (var i = 0; i < _steps.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: AppTextStyles.small.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    _steps[i].$2,
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textMain,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 오늘 녹음 시간(하루 10분 중) | 누적 녹음 시간 — 휴대폰에 저장된 실제 값
+class _StudyTimeCard extends StatelessWidget {
+  const _StudyTimeCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final rt = RecordingTime.instance;
     return CommonCard(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -216,9 +277,12 @@ class _StudyTimeCard extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: _TimeText(
-                label: '오늘의 낭독 시간',
-                value: DateText.minutes(todayMinutes),
+              child: ValueListenableBuilder<int>(
+                valueListenable: rt.today,
+                builder: (_, today, _) => _TimeText(
+                  label: '오늘 녹음 (하루 10분)',
+                  value: RecordingTime.format(today),
+                ),
               ),
             ),
             const VerticalDivider(
@@ -227,9 +291,12 @@ class _StudyTimeCard extends StatelessWidget {
               width: AppSpacing.xl,
             ),
             Expanded(
-              child: _TimeText(
-                label: '누적 시간',
-                value: DateText.minutes(totalMinutes),
+              child: ValueListenableBuilder<int>(
+                valueListenable: rt.total,
+                builder: (_, total, _) => _TimeText(
+                  label: '누적 녹음',
+                  value: RecordingTime.format(total),
+                ),
               ),
             ),
           ],

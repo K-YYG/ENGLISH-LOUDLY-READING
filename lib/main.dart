@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/history_screen.dart';
+import 'services/recording_time.dart';
 import 'screens/home_screen.dart';
 import 'screens/reading_screen.dart';
 import 'screens/vocabulary_screen.dart';
@@ -8,7 +9,10 @@ import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'widgets/bottom_navigation.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // 오늘 녹음한 시간·누적 시간을 먼저 불러와요.
+  await RecordingTime.instance.load();
   runApp(const ReadSpeakApp());
 }
 

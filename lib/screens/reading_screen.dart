@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../app_version.dart';
 import '../data/sample_data.dart';
 import '../models/reading_record.dart';
+import '../services/recording_time.dart';
 import '../services/speech_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -24,7 +25,7 @@ class ReadingScreen extends StatefulWidget {
   const ReadingScreen({super.key});
 
   /// 한 번에 낭독하는 시간(초)
-  static const readingSeconds = 30;
+  static const readingSeconds = 40; // RecordingTime.perTake 와 같아요
 
   @override
   State<ReadingScreen> createState() => ReadingScreenState();
@@ -45,7 +46,8 @@ class ReadingScreenState extends State<ReadingScreen>
   final _speech = SpeechService();
   _Phase _phase = _Phase.idle;
   ReadingSetup? _setup;
-  int _left = ReadingScreen.readingSeconds;
+  int _left = RecordingTime.perTake.inSeconds;
+  int _takeSeconds = RecordingTime.perTake.inSeconds; // 이번 녹음 길이
   Timer? _timer;
   List<String> _live = []; // 듣는 중 실시간 문장
   List<String> _sentences = []; // 끝난 뒤 인식된 문장
@@ -119,7 +121,8 @@ class ReadingScreenState extends State<ReadingScreen>
     await _begin(setup);
   }
 
-  /// 제목을 정한 뒤: 안내 → 음성 인식 준비 → "녹음 시작" 버튼 기다리기
+  /// 제목을 정한 뒤: 안내 → 오늘 남은 녹음 시간 확인 → 음성 인식 준비
+  /// → "녹음 시작" 버튼 기다리기
   ///
   /// 녹음은 반드시 아이가 버튼을 누른 그 순간에 시작해요.
   /// (아이폰 사파리 등은 화면을 직접 누른 순간에만 음성 인식을 허락해요.
@@ -128,13 +131,22 @@ class ReadingScreenState extends State<ReadingScreen>
     final agreed = await showMicNoticeIfNeeded(context);
     if (!agreed || !mounted) return;
 
+    // 하루 10분 제한: 남은 시간이 40초보다 적으면 그만큼만 녹음해요.
+    final take = await RecordingTime.instance.nextTakeLength();
+    if (!mounted) return;
+    if (take.inSeconds < 3) {
+      _showDailyLimit();
+      return;
+    }
+
     _speech.resetLog();
     setState(() {
       _setup = setup;
       _phase = _Phase.preparing;
       _live = [];
       _sentences = [];
-      _left = ReadingScreen.readingSeconds;
+      _takeSeconds = take.inSeconds;
+      _left = take.inSeconds;
     });
 
     final ready = await _speech.init();
@@ -152,17 +164,16 @@ class ReadingScreenState extends State<ReadingScreen>
   void _startRecording() {
     if (_phase != _Phase.ready) return;
     final started = DateTime.now();
+    final take = _takeSeconds;
     _readSecondsStart = started;
     // ① 먼저 녹음 시작 (누른 순간 안에서)
-    _speech.start(const Duration(seconds: ReadingScreen.readingSeconds));
+    _speech.start(Duration(seconds: take));
     // ② 그다음 화면 바꾸기
     setState(() => _phase = _Phase.reading);
 
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final left =
-          ReadingScreen.readingSeconds -
-          DateTime.now().difference(started).inSeconds;
+      final left = take - DateTime.now().difference(started).inSeconds;
       if (left <= 0) {
         _finish();
       } else if (mounted) {
@@ -173,11 +184,19 @@ class ReadingScreenState extends State<ReadingScreen>
 
   DateTime? _readSecondsStart;
 
-  /// 30초가 끝났거나 "중단하기"를 눌렀을 때
+  /// 시간이 끝났거나 "중단하기"를 눌렀을 때
   Future<void> _finish() async {
     if (_phase != _Phase.reading) return;
     _timer?.cancel();
     final start = _readSecondsStart;
+    final take = _takeSeconds;
+    final seconds = start == null
+        ? take
+        : (DateTime.now().difference(start).inMilliseconds / 1000)
+              .round()
+              .clamp(1, take);
+    // 오늘 녹음한 시간에 더해요 (하루 10분 제한·홈 화면 학습 시간)
+    RecordingTime.instance.add(seconds);
     setState(() {
       _phase = _Phase.finishing;
       _left = 0;
@@ -185,15 +204,10 @@ class ReadingScreenState extends State<ReadingScreen>
     final segments = await _speech.finish();
     if (!mounted) return;
     setState(() {
-      _readSeconds = start == null
-          ? ReadingScreen.readingSeconds
-          : DateTime.now()
-                .difference(start)
-                .inSeconds
-                .clamp(1, ReadingScreen.readingSeconds);
+      _readSeconds = seconds;
       _sentences = SpeechService.toSentences(segments);
       _phase = _Phase.result;
-      _left = ReadingScreen.readingSeconds;
+      _left = RecordingTime.perTake.inSeconds;
     });
   }
 
@@ -204,8 +218,29 @@ class ReadingScreenState extends State<ReadingScreen>
     setState(() {
       _phase = _Phase.idle;
       _live = [];
-      _left = ReadingScreen.readingSeconds;
+      _left = RecordingTime.perTake.inSeconds;
     });
+  }
+
+  void _showDailyLimit() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('오늘 녹음을 모두 했어요!', style: AppTextStyles.h2),
+        content: Text(
+          '하루 녹음 시간은 '
+          '${RecordingTime.format(RecordingTime.dailyLimit.inSeconds)}이에요. '
+          '내일 다시 만나요!',
+          style: AppTextStyles.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('확인'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showProblem(SpeechSetup problem) {
@@ -243,11 +278,12 @@ class ReadingScreenState extends State<ReadingScreen>
 
   @override
   Widget build(BuildContext context) {
+    final setup = _setup;
     return SafeArea(
       bottom: false,
       child: _phase == _Phase.result
           ? _ResultView(
-              setup: _setup!,
+              setup: setup!,
               sentences: _sentences,
               seconds: _readSeconds,
               debugLog: List.of(_speech.debugLog),
@@ -257,17 +293,191 @@ class ReadingScreenState extends State<ReadingScreen>
                 startFlow();
               },
             )
+          : (setup?.script != null && _phase != _Phase.idle)
+          ? _buildWithScript(context, setup!)
           : _buildReading(context),
     );
   }
 
+  String get _timeText => '00:${_left.toString().padLeft(2, '0')}';
+
+  String get _statusText => switch (_phase) {
+    _Phase.preparing => '마이크를 준비하고 있어요…',
+    _Phase.ready => '준비됐어요!',
+    _Phase.reading => '남은 시간',
+    _Phase.finishing => '문장을 정리하고 있어요…',
+    _ => '한 번에 ${RecordingTime.perTake.inSeconds}초씩 읽어요',
+  };
+
+  /// 맨 아래 버튼 (녹음 시작 / 중단하기 / 낭독 시작)
+  Widget _actionButton() {
+    final active = _phase == _Phase.reading;
+    final busy = _phase == _Phase.preparing || _phase == _Phase.finishing;
+    if (_phase == _Phase.ready) {
+      return PrimaryButton(
+        label: '녹음 시작',
+        icon: Icons.mic_rounded,
+        onPressed: _startRecording,
+      );
+    }
+    if (active || busy) {
+      return PrimaryButton(
+        label: _phase == _Phase.finishing ? '정리 중…' : '중단하기',
+        icon: Icons.stop_rounded,
+        onPressed: active ? _finish : null,
+      );
+    }
+    return PrimaryButton(
+      label: '낭독 시작',
+      icon: Icons.mic_rounded,
+      onPressed: startFlow,
+    );
+  }
+
+  /// 오늘 남은 녹음 시간 한 줄
+  Widget _remainingLine() {
+    return ValueListenableBuilder<int>(
+      valueListenable: RecordingTime.instance.today,
+      builder: (_, used, _) {
+        final left = (RecordingTime.dailyLimit.inSeconds - used).clamp(
+          0,
+          RecordingTime.dailyLimit.inSeconds,
+        );
+        return Text(
+          '오늘 남은 녹음 ${RecordingTime.format(left)} · $appVersionLabel',
+          style: AppTextStyles.small,
+        );
+      },
+    );
+  }
+
+  /// 샘플 동화: 본문을 크게, 마이크·시간은 작게
+  Widget _buildWithScript(BuildContext context, ReadingSetup setup) {
+    final active = _phase == _Phase.reading;
+    final ready = _phase == _Phase.ready;
+    final progress = _takeSeconds == 0 ? 1.0 : _left / _takeSeconds;
+    final liveText = _live.join(' ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 56,
+            child: Center(
+              child: Text(
+                '낭독하기',
+                style: AppTextStyles.h2.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          _TitlePill(setup: setup),
+          const SizedBox(height: AppSpacing.md),
+          // 영어 본문
+          Expanded(
+            child: CommonCard(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('소리 내어 읽어 보세요', style: AppTextStyles.small),
+                  const SizedBox(height: AppSpacing.sm),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Text(
+                        setup.script!,
+                        style: AppTextStyles.body.copyWith(
+                          fontSize: 19,
+                          height: 1.65,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          // 작은 마이크 + 시간
+          Row(
+            children: [
+              GestureDetector(
+                onTap: ready ? _startRecording : null,
+                child: _MicRing(
+                  progress: progress,
+                  active: active || ready,
+                  size: 64,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _timeText,
+                      style: AppTextStyles.number.copyWith(
+                        fontSize: 30,
+                        color: active && _left <= 5
+                            ? AppColors.error
+                            : AppColors.textMain,
+                      ),
+                    ),
+                    Text(
+                      _statusText,
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          // 듣는 중: 인식되는 문장 (작게)
+          if (active && liveText.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(maxHeight: 64),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(AppRadius.small),
+              ),
+              child: SingleChildScrollView(
+                reverse: true,
+                child: Text(liveText, style: AppTextStyles.caption),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+            child: SizedBox(width: double.infinity, child: _actionButton()),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    );
+  }
+
+  /// 내 자료(본문 없음): 큰 마이크 화면
   Widget _buildReading(BuildContext context) {
     final setup = _setup;
     final active = _phase == _Phase.reading;
     final ready = _phase == _Phase.ready;
-    final busy = _phase == _Phase.preparing || _phase == _Phase.finishing;
     final showSetup = setup != null && _phase != _Phase.idle;
-    final progress = _left / ReadingScreen.readingSeconds;
+    final progress = _takeSeconds == 0 ? 1.0 : _left / _takeSeconds;
     final liveText = _live.join(' ');
 
     return Padding(
@@ -288,9 +498,12 @@ class ReadingScreenState extends State<ReadingScreen>
             height: 48,
             child: showSetup
                 ? _TitlePill(setup: setup)
-                : Text(
-                    '읽고 싶은 영어 글을 준비하세요 · $appVersionLabel',
-                    style: AppTextStyles.caption,
+                : Column(
+                    children: [
+                      Text('읽고 싶은 영어 글을 준비하세요', style: AppTextStyles.caption),
+                      const SizedBox(height: 2),
+                      _remainingLine(),
+                    ],
                   ),
           ),
           const Spacer(),
@@ -300,7 +513,7 @@ class ReadingScreenState extends State<ReadingScreen>
           ),
           const SizedBox(height: AppSpacing.xl),
           Text(
-            '00:${_left.toString().padLeft(2, '0')}',
+            _timeText,
             style: AppTextStyles.number.copyWith(
               fontSize: 44,
               color: active && _left <= 5
@@ -309,13 +522,10 @@ class ReadingScreenState extends State<ReadingScreen>
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(switch (_phase) {
-            _Phase.preparing => '마이크를 준비하고 있어요…',
-            _Phase.ready => '준비됐어요!',
-            _Phase.reading => '남은 시간',
-            _Phase.finishing => '문장을 정리하고 있어요…',
-            _ => '한 번에 30초씩 읽어요',
-          }, style: AppTextStyles.body.copyWith(color: AppColors.primary)),
+          Text(
+            _statusText,
+            style: AppTextStyles.body.copyWith(color: AppColors.primary),
+          ),
           const SizedBox(height: AppSpacing.xl),
 
           // 안내 상자 → 듣는 중에는 인식되는 문장이 실시간으로 나와요
@@ -354,26 +564,7 @@ class ReadingScreenState extends State<ReadingScreen>
           const Spacer(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-            child: SizedBox(
-              width: double.infinity,
-              child: ready
-                  ? PrimaryButton(
-                      label: '녹음 시작',
-                      icon: Icons.mic_rounded,
-                      onPressed: _startRecording,
-                    )
-                  : active || busy
-                  ? PrimaryButton(
-                      label: _phase == _Phase.finishing ? '정리 중…' : '중단하기',
-                      icon: Icons.stop_rounded,
-                      onPressed: active ? _finish : null,
-                    )
-                  : PrimaryButton(
-                      label: '낭독 시작',
-                      icon: Icons.mic_rounded,
-                      onPressed: startFlow,
-                    ),
-            ),
+            child: SizedBox(width: double.infinity, child: _actionButton()),
           ),
           const SizedBox(height: AppSpacing.xl),
         ],
@@ -493,6 +684,25 @@ class _ResultView extends StatelessWidget {
                 Text(
                   '잘못 인식된 단어는 다음 단계(문장 고치기)에서 직접 고칠 수 있어요.',
                   style: AppTextStyles.small,
+                ),
+              ],
+              if (setup.script != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                CommonCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('원문 (비교해 보세요)', style: AppTextStyles.caption),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        setup.script!,
+                        style: AppTextStyles.body.copyWith(
+                          color: AppColors.textSub,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               const SizedBox(height: AppSpacing.xl),
@@ -668,14 +878,18 @@ class _TitlePill extends StatelessWidget {
 
 /// 마이크 원: 남은 시간만큼 보라 테두리가 줄어들어요.
 class _MicRing extends StatelessWidget {
-  const _MicRing({required this.progress, required this.active});
+  const _MicRing({
+    required this.progress,
+    required this.active,
+    this.size = 180,
+  });
 
   final double progress;
   final bool active;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    const size = 180.0;
     return SizedBox(
       width: size,
       height: size,
@@ -705,7 +919,7 @@ class _MicRing extends StatelessWidget {
               duration: const Duration(milliseconds: 900),
               builder: (_, v, _) => CircularProgressIndicator(
                 value: v,
-                strokeWidth: 7,
+                strokeWidth: size > 100 ? 7 : 5,
                 strokeCap: StrokeCap.round,
                 backgroundColor: AppColors.primarySoft,
                 color: active
@@ -716,7 +930,7 @@ class _MicRing extends StatelessWidget {
           ),
           Icon(
             active ? Icons.mic_rounded : Icons.mic_none_rounded,
-            size: 76,
+            size: size * 0.42,
             color: active ? AppColors.primary : AppColors.textHint,
           ),
         ],
