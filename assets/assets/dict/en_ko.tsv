@@ -1,0 +1,808 @@
+# ReadSpeak 기본 영한 단어장 (단어<TAB>뜻). 샘플 동화 단어 + 자주 쓰는 단어. 직접 작성.
+a	하나의, 어떤
+about	~에 대하여, 약
+above	~위에
+across	~을 가로질러
+act	행동하다; 행동
+add	더하다
+afraid	두려워하는
+after	~후에
+afternoon	오후
+again	다시
+against	~에 반대하여, ~에 기대어
+age	나이
+ago	~전에
+agree	동의하다
+air	공기
+all	모든
+almost	거의
+alone	혼자
+along	~을 따라
+already	이미
+also	또한
+always	항상
+amazing	놀라운
+an	하나의
+and	그리고
+angel	천사
+angry	화난
+animal	동물
+another	또 하나의, 다른
+answer	대답하다; 대답
+ant	개미
+any	어떤, 아무
+anymore	더 이상
+anyone	누구든
+anything	무엇이든
+apple	사과
+arm	팔
+around	~주위에
+arrive	도착하다
+art	미술, 예술
+as	~처럼, ~로서
+ask	묻다, 부탁하다
+at	~에
+aunt	이모, 고모
+autumn	가을
+away	떨어져, 멀리
+baby	아기
+back	뒤로; 등
+bad	나쁜
+bag	가방
+ball	공
+banana	바나나
+bank	은행; 강둑
+basket	바구니
+bath	목욕
+be	~이다, 있다
+beach	해변
+bear	곰; 참다
+beautiful	아름다운
+beauty	아름다움
+because	왜냐하면, ~때문에
+become	~이 되다
+bed	침대
+bee	벌
+before	~전에
+begin	시작하다
+behind	~뒤에
+believe	믿다
+bell	종
+below	~아래에
+beside	~옆에
+best	가장 좋은
+better	더 좋은
+between	~사이에
+big	큰
+bike	자전거
+bird	새
+birthday	생일
+bit	조금
+black	검은
+blow	불다
+blue	파란
+board	판, 칠판
+boat	배
+body	몸
+book	책
+born	태어난
+borrow	빌리다
+both	둘 다
+bottle	병
+bow	절하다, 고개 숙이다; 활
+bowl	그릇
+box	상자
+boy	소년
+brave	용감한
+bread	빵
+break	깨다, 부수다
+breakfast	아침 식사
+bridge	다리
+bright	밝은
+bring	가져오다
+broken	깨진, 부러진
+brother	형, 오빠, 남동생
+brown	갈색의
+build	짓다
+building	건물
+bus	버스
+busy	바쁜
+but	그러나
+butterfly	나비
+buy	사다
+by	~옆에, ~에 의해
+cake	케이크
+call	부르다, 전화하다
+can	~할 수 있다; 깡통
+candle	양초
+cannot	~할 수 없다
+cap	모자
+car	자동차
+card	카드
+care	돌보다; 걱정
+careful	조심하는
+carry	나르다
+castle	성
+cat	고양이
+catch	잡다
+center	중심
+chair	의자
+chance	기회
+change	바꾸다; 변화
+chase	뒤쫓다
+cheer	환호하다
+cheese	치즈
+chicken	닭
+child	아이
+choose	고르다
+church	교회
+city	도시
+class	수업, 반
+classroom	교실
+clean	깨끗한; 청소하다
+clear	맑은
+climb	오르다
+clock	시계
+close	닫다; 가까운
+cloth	천, 옷감
+clothes	옷
+cloud	구름
+coat	코트
+cold	추운; 감기
+color	색
+come	오다
+cook	요리하다
+cookie	쿠키
+cool	시원한, 멋진
+corner	모퉁이
+could	~할 수 있었다
+count	세다
+country	나라, 시골
+cover	덮다
+cow	소
+crack	금이 가다, 깨지다
+cross	건너다
+crown	왕관
+cry	울다, 외치다
+cup	컵
+cut	자르다
+cute	귀여운
+dad	아빠
+dance	춤추다
+dangerous	위험한
+dark	어두운
+daughter	딸
+day	날, 낮
+dead	죽은
+dear	사랑하는
+decide	결정하다
+deep	깊은
+deer	사슴
+desk	책상
+die	죽다
+different	다른
+difficult	어려운
+dinner	저녁 식사
+dirty	더러운
+do	하다
+doctor	의사
+dog	개
+doll	인형
+door	문
+down	아래로
+draw	그리다
+dream	꿈; 꿈꾸다
+dress	드레스; 옷을 입다
+drink	마시다
+drive	운전하다
+drop	방울; 떨어지다
+dry	마른
+duck	오리
+duckling	새끼 오리
+during	~동안
+each	각각의
+ear	귀
+early	일찍
+earth	지구, 땅
+easy	쉬운
+eat	먹다
+egg	달걀, 알
+egypt	이집트
+eight	8, 여덟
+either	어느 하나
+elephant	코끼리
+else	그 밖의
+emperor	황제
+empty	텅 빈
+end	끝; 끝나다
+enjoy	즐기다
+enough	충분한
+enter	들어가다
+eraser	지우개
+even	심지어
+evening	저녁
+ever	언제나, 한 번이라도
+every	모든
+everyone	모든 사람
+everything	모든 것
+exam	시험
+example	예
+excited	신이 난
+exciting	신나는
+excuse	변명; 용서하다
+eye	눈
+face	얼굴
+fact	사실
+fair	공정한
+fall	떨어지다; 가을
+family	가족
+famous	유명한
+far	먼
+farm	농장
+farmer	농부
+fast	빠른, 빨리
+fat	뚱뚱한
+father	아버지
+favorite	가장 좋아하는
+feel	느끼다
+festival	축제
+few	몇몇의
+field	들판
+fight	싸우다
+fill	채우다
+finally	마침내
+find	찾다
+fine	좋은, 괜찮은
+finger	손가락
+finish	끝내다
+fire	불
+first	첫 번째의
+fish	물고기
+five	5, 다섯
+flower	꽃
+fly	날다; 파리
+follow	따라가다
+food	음식
+foolish	어리석은
+foot	발
+for	~을 위해, ~동안
+forest	숲
+forever	영원히
+forget	잊다
+fork	포크
+four	4, 넷
+fox	여우
+free	자유로운, 무료의
+fresh	신선한
+friend	친구
+friendly	친절한
+frog	개구리
+from	~로부터
+front	앞
+fruit	과일
+full	가득 찬
+fun	재미
+funny	웃긴
+future	미래
+game	게임
+garden	정원
+gate	대문
+gentle	온화한
+get	얻다, 되다
+giant	거인
+gift	선물
+girl	소녀
+give	주다
+glad	기쁜
+glass	유리, 유리잔
+glow	빛나다
+go	가다
+god	신
+gold	금
+golden	금빛의
+good	좋은
+grace	우아함
+graceful	우아한
+grandfather	할아버지
+grandmother	할머니
+grass	풀, 잔디
+gray	회색의
+great	훌륭한, 큰
+green	초록색의
+ground	땅
+group	무리, 그룹
+grow	자라다
+guess	추측하다
+hair	머리카락
+half	절반
+hand	손
+happen	일어나다
+happy	행복한
+hard	어려운, 딱딱한, 열심히
+hat	모자
+hate	싫어하다
+have	가지다
+he	그
+head	머리
+health	건강
+hear	듣다
+heart	마음, 심장
+heaven	천국
+heavy	무거운
+hello	안녕
+help	돕다
+her	그녀의, 그녀를
+here	여기
+hide	숨다, 숨기다
+high	높은, 높이
+hill	언덕
+him	그를
+himself	그 자신
+his	그의
+history	역사
+hold	잡다
+hole	구멍
+holiday	휴일
+home	집
+homework	숙제
+hope	바라다; 희망
+horse	말
+hospital	병원
+hot	뜨거운, 더운
+hour	시간
+house	집
+how	어떻게
+however	그러나
+hungry	배고픈
+hurry	서두르다
+hurt	다치게 하다, 아프다
+i	나
+ice	얼음
+idea	생각
+if	만약 ~라면
+important	중요한
+in	~안에
+inside	안에
+interesting	재미있는
+into	~안으로
+is	~이다
+island	섬
+it	그것
+jewel	보석
+job	일, 직업
+join	함께하다
+juice	주스
+jump	뛰다
+just	단지, 방금
+keep	계속하다, 지키다
+key	열쇠
+kick	차다
+kid	아이
+kill	죽이다
+kind	친절한; 종류
+king	왕
+kitchen	부엌
+knife	칼
+know	알다
+lake	호수
+land	땅
+large	큰
+last	마지막의; 지속하다
+late	늦은, 늦게
+later	나중에
+laugh	웃다
+lazy	게으른
+leaf	잎
+learn	배우다
+leave	떠나다, 남기다
+left	왼쪽
+leg	다리
+lesson	수업, 교훈
+let	~하게 하다
+letter	편지, 글자
+library	도서관
+lie	거짓말; 눕다
+life	삶, 생명
+light	빛; 가벼운
+like	좋아하다; ~처럼
+line	선, 줄
+lion	사자
+listen	듣다
+little	작은, 조금
+live	살다
+lonely	외로운
+long	긴, 오래
+look	보다
+loom	베틀
+lose	잃다, 지다
+lot	많음
+lots	많이
+loud	시끄러운, 큰 소리의
+love	사랑하다; 사랑
+lovely	사랑스러운
+low	낮은
+lucky	운이 좋은
+lunch	점심 식사
+magic	마법; 마법의
+make	만들다
+man	남자
+many	많은
+map	지도
+market	시장
+math	수학
+may	~해도 된다, ~일지도 모른다
+maybe	아마도
+me	나를
+meal	식사
+mean	의미하다
+meat	고기
+meet	만나다
+milk	우유
+mind	마음
+minister	장관, 대신
+minute	분
+mirror	거울
+miss	그리워하다, 놓치다
+moment	순간
+money	돈
+monkey	원숭이
+month	달, 월
+moon	달
+more	더
+morning	아침
+most	가장, 대부분
+mother	어머니
+mountain	산
+mouse	쥐
+mouth	입
+move	움직이다
+movie	영화
+much	많은, 많이
+music	음악
+must	~해야 한다
+my	나의
+name	이름
+near	가까운
+neck	목
+need	필요하다
+never	결코 ~않다
+new	새로운
+news	소식
+next	다음의
+nice	좋은
+night	밤
+nine	9, 아홉
+no	아니, 없는
+nobody	아무도 ~않다
+noise	소음
+nose	코
+not	~아니다
+nothing	아무것도 ~않다
+now	지금
+number	숫자
+nurse	간호사
+ocean	바다
+of	~의
+off	떨어져
+often	자주
+oh	오
+old	늙은, 오래된
+on	~위에
+once	한 번, 옛날에
+one	1, 하나
+only	오직
+open	열다; 열린
+or	또는
+orange	오렌지
+other	다른
+our	우리의
+out	밖으로
+outside	밖에
+over	~위로, 끝난
+own	자신의
+page	쪽, 페이지
+paint	칠하다, 그리다
+pants	바지
+paper	종이
+parade	행진
+parent	부모
+park	공원
+party	파티
+pass	지나가다, 건네주다
+peace	평화
+peck	쪼다
+pen	펜
+pencil	연필
+people	사람들
+person	사람
+pet	애완동물
+phone	전화
+piano	피아노
+picture	그림, 사진
+piece	조각
+pig	돼지
+pink	분홍색의
+place	장소
+plan	계획
+planet	행성
+plant	식물; 심다
+play	놀다
+please	제발, 부디
+pocket	주머니
+point	가리키다; 점
+police	경찰
+poor	가난한, 불쌍한
+pretend	~인 척하다
+pretty	예쁜
+prince	왕자
+princess	공주
+problem	문제
+proud	자랑스러운
+proudly	자랑스럽게
+pull	당기다
+push	밀다
+put	놓다
+queen	여왕
+question	질문
+quick	빠른
+quiet	조용한
+rabbit	토끼
+rain	비
+rainbow	무지개
+read	읽다
+ready	준비된
+real	진짜의
+really	정말
+red	빨간
+remember	기억하다
+rest	쉬다; 나머지
+restaurant	식당
+rich	부자의
+ride	타다
+right	오른쪽, 옳은
+ring	반지; 울리다
+river	강
+road	길
+robot	로봇
+rock	바위
+room	방
+rose	장미
+ruby	루비
+rule	규칙
+run	달리다
+sad	슬픈
+sadness	슬픔
+safe	안전한
+salt	소금
+same	같은
+sand	모래
+say	말하다
+school	학교
+science	과학
+sea	바다
+season	계절
+seat	자리
+second	두 번째의; 초
+see	보다
+sell	팔다
+send	보내다
+seven	7, 일곱
+shall	~할까요
+shape	모양
+share	나누다
+she	그녀
+sheep	양
+shine	빛나다
+ship	배
+shirt	셔츠
+shoe	신발
+shop	가게
+short	짧은
+should	~해야 한다
+shout	외치다
+show	보여 주다
+shy	수줍은
+sick	아픈
+side	옆, 쪽
+silly	어리석은, 바보 같은
+sing	노래하다
+sister	언니, 누나, 여동생
+sit	앉다
+six	6, 여섯
+size	크기
+skirt	치마
+sky	하늘
+sleep	자다
+slow	느린
+small	작은
+smart	똑똑한
+smell	냄새 맡다
+smile	미소 짓다
+snow	눈
+so	그래서, 아주
+soccer	축구
+sock	양말
+some	약간의
+someone	누군가
+something	무언가
+sometimes	가끔
+son	아들
+song	노래
+soon	곧
+sorry	미안한
+sound	소리
+soup	수프
+south	남쪽
+space	우주, 공간
+speak	말하다
+special	특별한
+spend	쓰다, 보내다
+spoon	숟가락
+sport	운동
+spring	봄
+stand	서다
+star	별
+start	시작하다
+statue	조각상
+stay	머무르다
+step	걸음
+stick	막대기
+still	아직도
+stone	돌
+stop	멈추다
+store	가게
+story	이야기
+strange	이상한
+street	거리
+strong	강한
+student	학생
+study	공부하다
+subject	과목
+suddenly	갑자기
+sugar	설탕
+summer	여름
+sun	해
+sunny	화창한
+supper	저녁 식사
+sure	확실한
+surprise	놀라게 하다
+swallow	제비; 삼키다
+swan	백조
+sweet	달콤한
+swim	수영하다
+sword	칼, 검
+table	탁자
+tail	꼬리
+take	가지고 가다, 잡다
+talk	말하다
+tall	키가 큰
+taste	맛보다
+tea	차
+teach	가르치다
+teacher	선생님
+team	팀
+tell	말하다
+ten	10, 열
+test	시험
+than	~보다
+thank	감사하다
+that	저것, 그
+the	그
+their	그들의
+them	그들을
+then	그때, 그러고 나서
+there	거기에
+these	이것들
+they	그들
+thin	얇은, 마른
+thing	것, 물건
+think	생각하다
+third	세 번째의
+thirsty	목마른
+this	이것
+those	저것들
+three	3, 셋
+through	~을 통해
+throw	던지다
+ticket	표
+tiger	호랑이
+time	시간
+tired	피곤한
+to	~로, ~에게
+today	오늘
+together	함께
+tomorrow	내일
+tonight	오늘 밤
+too	너무, ~도
+tooth	이, 치아
+top	꼭대기
+touch	만지다
+toward	~쪽으로
+town	마을
+toy	장난감
+train	기차
+tree	나무
+trick	속임수
+trickster	사기꾼, 장난꾼
+trip	여행
+true	사실인
+try	노력하다
+turn	돌다, 돌리다
+twelve	12, 열둘
+two	2, 둘
+ugly	못생긴
+umbrella	우산
+uncle	삼촌
+under	~아래에
+understand	이해하다
+until	~까지
+up	위로
+us	우리를
+use	사용하다
+usually	보통
+vegetable	채소
+very	매우
+visit	방문하다
+voice	목소리
+wait	기다리다
+wake	깨다
+walk	걷다
+wall	벽
+want	원하다
+war	전쟁
+warm	따뜻한
+wash	씻다
+watch	보다; 시계
+water	물
+way	길, 방법
+we	우리
+weak	약한
+wear	입다
+weather	날씨
+weave	짜다, 엮다
+week	주
+weekend	주말
+welcome	환영하다
+well	잘; 우물
+west	서쪽
+wet	젖은
+what	무엇
+when	언제, ~할 때
+where	어디
+which	어느
+whisper	속삭이다
+white	흰
+who	누구
+why	왜
+wide	넓은
+wife	아내
+will	~할 것이다
+win	이기다
+wind	바람
+window	창문
+wing	날개
+winter	겨울
+wise	지혜로운
+wish	바라다; 소원
+with	~와 함께
+without	~없이
+wolf	늑대
+woman	여자
+wonderful	멋진, 훌륭한
+wood	나무, 숲
+word	단어
+work	일하다
+world	세계
+worry	걱정하다
+would	~할 것이다
+write	쓰다
+wrong	틀린
+year	해, 년
+yellow	노란
+yes	네
+yesterday	어제
+yet	아직
+you	너, 당신
+young	어린
+your	너의
+zoo	동물원
