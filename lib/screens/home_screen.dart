@@ -12,7 +12,6 @@ import '../widgets/common_card.dart';
 import '../widgets/record_tile.dart';
 import '../widgets/section_header.dart';
 import '../widgets/word_chip.dart';
-import 'playback_screen.dart';
 import '../utils/date_text.dart';
 
 /// 홈 화면
@@ -89,13 +88,8 @@ class HomeScreen extends StatelessWidget {
                           record: record,
                           subtitle:
                               '${DateText.relative(record.date)}'
-                              ' · ${record.sentenceCount}문장 · 눌러서 듣기',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  PlaybackScreen(recordId: record.id),
-                            ),
-                          ),
+                              ' · ${record.sentenceCount}문장',
+                          onTap: onOpenHistory,
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/reading_record.dart';
+import '../models/word.dart';
 import '../services/app_store.dart';
+import '../services/dictionary.dart';
 import '../services/recording_time.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -289,15 +291,11 @@ class _DetailSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text('단어를 두 번 누르면 뜻이 날짜 옆에 나와요', style: AppTextStyles.small),
+          ),
           for (final r in records) ...[
-            if (records.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Text(
-                  '${DateText.relative(r.date)} ${DateText.time(r.date)}',
-                  style: AppTextStyles.bodyBold,
-                ),
-              ),
             _SentencesCard(record: r),
             const SizedBox(height: AppSpacing.lg),
           ],
@@ -307,10 +305,60 @@ class _DetailSheet extends StatelessWidget {
   }
 }
 
-class _SentencesCard extends StatelessWidget {
+class _SentencesCard extends StatefulWidget {
   const _SentencesCard({required this.record});
 
   final ReadingRecord record;
+
+  @override
+  State<_SentencesCard> createState() => _SentencesCardState();
+}
+
+class _SentencesCardState extends State<_SentencesCard> {
+  ReadingRecord get record => widget.record;
+
+  Dictionary? _dict;
+  String? _picked; // 두 번 누른 단어 (문장에 쓰인 모양)
+  String? _pickedKey; // 강조할 단어 위치 "문장번호:단어번호"
+  WordMeaning? _meaning;
+  bool _added = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Dictionary.load().then((d) {
+      if (mounted) setState(() => _dict = d);
+    });
+  }
+
+  void _pick(String word, String key) {
+    final clean = Dictionary.clean(word);
+    if (clean.isEmpty) return;
+    setState(() {
+      _picked = clean;
+      _pickedKey = key;
+      _meaning = _dict?.lookup(word);
+      _added = false;
+    });
+  }
+
+  Future<void> _addToVocab() async {
+    final m = _meaning;
+    if (m == null) return;
+    final ok = await AppStore.instance.addWord(
+      Word(text: m.lemma, meaning: m.meaning),
+    );
+    if (!mounted) return;
+    setState(() => _added = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? '"${m.lemma}"를 단어장에 넣었어요.' : '"${m.lemma}"는 이미 단어장에 있어요.',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   Future<void> _confirmDelete(BuildContext context) async {
     final ok = await showDialog<bool>(
@@ -346,11 +394,37 @@ class _SentencesCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 날짜 + (두 번 누른 단어의 뜻)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              Text(
+                '${DateText.relative(record.date)} ${DateText.time(record.date)}',
+                style: AppTextStyles.bodyBold.copyWith(fontSize: 15),
+              ),
+              if (_picked != null)
+                _MeaningPill(
+                  word: _picked!,
+                  meaning: _meaning,
+                  added: _added,
+                  onAdd: _addToVocab,
+                  onClose: () => setState(() {
+                    _picked = null;
+                    _pickedKey = null;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           for (var i = 0; i < record.sentences.length; i++) ...[
             if (i > 0) const Divider(color: AppColors.border, height: 24),
-            Text(
-              record.sentences[i].corrected,
-              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w500),
+            _TappableSentence(
+              text: record.sentences[i].corrected,
+              sentenceIndex: i,
+              pickedKey: _pickedKey,
+              onDoubleTap: _pick,
             ),
             if (record.sentences[i].wasEdited) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -438,6 +512,122 @@ class _SentencesCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 단어마다 두 번 누를 수 있는 문장
+class _TappableSentence extends StatelessWidget {
+  const _TappableSentence({
+    required this.text,
+    required this.sentenceIndex,
+    required this.pickedKey,
+    required this.onDoubleTap,
+  });
+
+  final String text;
+  final int sentenceIndex;
+  final String? pickedKey;
+  final void Function(String word, String key) onDoubleTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final style = AppTextStyles.body.copyWith(
+      fontWeight: FontWeight.w500,
+      height: 1.6,
+    );
+    var j = 0;
+    return Wrap(
+      children: [
+        for (final w in words)
+          Builder(
+            builder: (_) {
+              final key = '$sentenceIndex:${j++}';
+              final picked = key == pickedKey;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap: () => onDoubleTap(w, key),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 5, bottom: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  decoration: BoxDecoration(
+                    color: picked ? const Color(0x33F59E0B) : null,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(w, style: style),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// 날짜 옆에 나오는 단어 뜻 (+ 단어장에 넣기)
+class _MeaningPill extends StatelessWidget {
+  const _MeaningPill({
+    required this.word,
+    required this.meaning,
+    required this.added,
+    required this.onAdd,
+    required this.onClose,
+  });
+
+  final String word;
+  final WordMeaning? meaning;
+  final bool added;
+  final VoidCallback onAdd;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = meaning;
+    final label = m == null
+        ? '$word: 뜻을 찾지 못했어요'
+        : m.lemma == m.word
+        ? '${m.word}  ${m.meaning}'
+        : '${m.word} (${m.lemma})  ${m.meaning}';
+    return Container(
+      padding: const EdgeInsets.only(left: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0x1FF59E0B),
+        borderRadius: AppRadius.pillBorder,
+        border: Border.all(color: const Color(0x66F59E0B)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              style: AppTextStyles.caption.copyWith(
+                color: const Color(0xFF9A3412),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (m != null)
+            IconButton(
+              tooltip: '단어장에 넣기',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              onPressed: added ? null : onAdd,
+              icon: Icon(
+                added ? Icons.check_rounded : Icons.bookmark_add_outlined,
+                color: const Color(0xFF9A3412),
+              ),
+            ),
+          IconButton(
+            tooltip: '닫기',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            onPressed: onClose,
+            icon: const Icon(Icons.close_rounded, color: Color(0xFF9A3412)),
           ),
         ],
       ),

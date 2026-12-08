@@ -29,6 +29,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/illustrations/
+    - assets/dict/
 
   # Pretendard 글꼴 (SIL 오픈 폰트 라이선스, 무료)
   fonts:

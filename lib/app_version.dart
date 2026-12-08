@@ -1,2 +1,2 @@
 /// 화면에 보이는 앱 버전 (휴대폰에 최신 버전이 열렸는지 확인할 때 써요)
-const appVersionLabel = 'v4.2 (12/08)';
+const appVersionLabel = 'v4.3 (12/08)';
