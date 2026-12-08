@@ -55,6 +55,7 @@ class WebTtsEngine implements TtsEngine {
   // ignore: unused_field
   web.SpeechSynthesisUtterance? _current;
   Timer? _delayed;
+  Timer? _watchdog;
 
   @override
   final List<String> debugLog = [];
@@ -76,6 +77,8 @@ class WebTtsEngine implements TtsEngine {
         ua.contains('Mobile');
   }
 
+  bool _loggedDevice = false;
+
   @override
   void speak(
     String text, {
@@ -85,37 +88,97 @@ class WebTtsEngine implements TtsEngine {
     ValueChanged<String>? onError,
   }) {
     final token = ++_token;
+    if (!_loggedDevice) {
+      _loggedDevice = true;
+      final ua = web.window.navigator.userAgent;
+      _log('기기: ${ua.length > 120 ? ua.substring(0, 120) : ua}');
+      final en = _voices()
+          .where((v) => v.lang.toLowerCase().startsWith('en'))
+          .take(6)
+          .map((v) => '${v.lang}/${v.name}${v.localService ? "" : "(온라인)"}')
+          .join(', ');
+      _log('영어 음성 ${_voices().length}개 중: ${en.isEmpty ? "없음" : en}');
+    }
+    _attempt(text, lang, speed, token, 0, onDone, onError);
+  }
+
+  /// 소리 내기 시도
+  /// 0번: 고른 음성으로 / 1번: 기기 기본 음성(음성 지정 없이) / 2번: 언어도 지정 없이
+  /// 2.5초 안에 "소리 시작" 신호가 없거나 음성 오류가 나면 다음 방법으로 다시 해요.
+  void _attempt(
+    String text,
+    String lang,
+    double speed,
+    int token,
+    int attempt,
+    VoidCallback? onDone,
+    ValueChanged<String>? onError,
+  ) {
     _delayed?.cancel();
     _keepAlive?.cancel();
+    _watchdog?.cancel();
+    var started = false;
+    final sentAt = DateTime.now();
+
+    void retryOrFail(String why) {
+      if (token != _token) return;
+      if (attempt < 2) {
+        _log('다시 시도 ${attempt + 1} ($why)');
+        if (_synth.speaking || _synth.pending) _synth.cancel();
+        _delayed = Timer(const Duration(milliseconds: 150), () {
+          if (token == _token) {
+            _attempt(text, lang, speed, token, attempt + 1, onDone, onError);
+          }
+        });
+      } else {
+        _log('소리를 내지 못했어요 ($why)');
+        onError?.call(why);
+      }
+    }
 
     final u = web.SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    final voice = _pick(lang);
+    if (attempt < 2) u.lang = lang;
+    final voice = attempt == 0 ? _pick(lang) : null;
     if (voice != null) u.voice = voice;
     u.rate = speed; // 웹은 1.0이 보통 빠르기
     u.volume = 1;
-    u.onstart = ((web.Event _) => _log('소리 시작')).toJS;
+    u.onstart = ((web.Event _) {
+      started = true;
+      _watchdog?.cancel();
+      _log('소리 시작');
+    }).toJS;
     u.onend = ((web.Event _) {
       _log('소리 끝');
+      _watchdog?.cancel();
       _keepAlive?.cancel();
-      if (token == _token) onDone?.call();
+      if (token != _token) return;
+      final ms = DateTime.now().difference(sentAt).inMilliseconds;
+      if (!started && ms < 700) {
+        // 시작 신호 없이 금방 끝남 = 실제로는 소리가 안 났을 가능성
+        retryOrFail('시작 없이 바로 끝남');
+        return;
+      }
+      onDone?.call();
     }).toJS;
     u.onerror = ((web.SpeechSynthesisErrorEvent e) {
       _log('오류: ${e.error}');
+      _watchdog?.cancel();
       _keepAlive?.cancel();
       // 다른 문장을 읽느라 끊긴 것(interrupted/canceled)은 오류가 아니에요.
-      if (token == _token &&
-          e.error != 'interrupted' &&
-          e.error != 'canceled') {
-        onError?.call(e.error);
+      if (e.error == 'interrupted' || e.error == 'canceled') return;
+      if (e.error == 'not-allowed') {
+        // 화면을 누르지 않고 소리를 내려고 하면 브라우저가 막아요.
+        if (token == _token) onError?.call(e.error);
+        return;
       }
+      retryOrFail(e.error);
     }).toJS;
     _current = u;
 
     final busy = _synth.speaking || _synth.pending;
     _log(
-      'speak $lang 음성=${voice?.name ?? "기본"} 음성수=${_voices().length} '
-      '읽는중=$busy',
+      '시도$attempt: ${attempt < 2 ? lang : "언어없음"} '
+      '음성=${voice?.name ?? "기본"} 읽는중=$busy',
     );
     if (busy) {
       // 크롬은 cancel 바로 뒤의 speak를 무시하는 문제가 있어 잠깐 쉬고 읽어요.
@@ -128,6 +191,10 @@ class WebTtsEngine implements TtsEngine {
       if (_synth.paused) _synth.resume();
       _synth.speak(u);
     }
+
+    _watchdog = Timer(const Duration(milliseconds: 2500), () {
+      if (!started && token == _token) retryOrFail('2.5초 동안 시작 안 됨');
+    });
 
     // 컴퓨터 크롬은 긴 문장을 15초쯤 읽다 멈춰서 살짝 깨워 줘요. (휴대폰은 안 함)
     if (!_isMobile) {
@@ -146,6 +213,7 @@ class WebTtsEngine implements TtsEngine {
   void stop() {
     _token++;
     _delayed?.cancel();
+    _watchdog?.cancel();
     _keepAlive?.cancel();
     if (_synth.speaking || _synth.pending) _synth.cancel();
     _current = null;

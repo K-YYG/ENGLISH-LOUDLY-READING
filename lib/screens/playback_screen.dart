@@ -429,6 +429,25 @@ class _NoSoundHelpState extends State<_NoSoundHelp> {
                         style: AppTextStyles.caption,
                       ),
                       const SizedBox(height: AppSpacing.md),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          widget.player.stop();
+                          tts.speak(
+                            'Hello! This is a sound test.',
+                            lang: NativeVoice.us.lang,
+                            speed: 1.0,
+                            onDone: () => setState(() {}),
+                            onError: (_) => setState(() {}),
+                          );
+                          Future.delayed(
+                            const Duration(seconds: 6),
+                            () => mounted ? setState(() {}) : null,
+                          );
+                        },
+                        icon: const Icon(Icons.volume_up_rounded),
+                        label: const Text('소리 테스트 (Hello!)'),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
                       SelectableText(
                         '진단: $appVersionLabel\n'
                         '${error != null ? "오류: $error\n" : ""}'
