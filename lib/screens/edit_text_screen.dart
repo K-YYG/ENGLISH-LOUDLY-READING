@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/reading_record.dart';
@@ -34,24 +36,56 @@ class _Row {
 class _EditTextScreenState extends State<EditTextScreen> {
   final _player = SentencePlayer.instance;
   late final List<_Row> _rows = [
-    for (final s in widget.record.sentences) _Row(s.recognized, s.corrected),
+    for (final s in widget.record.sentences) _newRow(s.recognized, s.corrected),
   ];
   late NativeVoice _voice = widget.record.voice;
   bool _showScript = false;
   bool _handedOff = false; // 재생 화면으로 넘어가며 읽기를 이어가는 중
 
+  // ---- 자동 저장 ----
+  // 고친 문장은 따로 저장 버튼을 누르지 않아도 바로 기록에 저장돼요.
+  // (전에는 "저장하고 듣기"를 눌러야만 저장돼서, 고치고 뒤로 가면 사라졌어요.)
+  Timer? _saveTimer;
+  bool _dirty = false;
+  final _saved = ValueNotifier<bool>(true);
+
+  _Row _newRow(String recognized, String text) {
+    final row = _Row(recognized, text);
+    row.controller.addListener(_scheduleSave);
+    return row;
+  }
+
+  void _scheduleSave() {
+    _dirty = true;
+    _saved.value = false;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), _saveNow);
+  }
+
+  /// 지금 고친 내용을 기록에 저장해요. (문장이 하나도 없으면 저장하지 않아요)
+  ReadingRecord? _saveNow() {
+    _saveTimer?.cancel();
+    final record = _edited();
+    if (record.sentences.isEmpty) return null;
+    _dirty = false;
+    AppStore.instance.saveRecord(record).then((_) => _saved.value = true);
+    return record;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (_rows.isEmpty) _rows.add(_Row('', ''));
+    if (_rows.isEmpty) _rows.add(_newRow('', ''));
   }
 
   @override
   void dispose() {
+    if (_dirty) _saveNow(); // 화면을 떠날 때 남은 내용 저장
     if (!_handedOff) _player.stop();
     for (final r in _rows) {
       r.controller.dispose();
     }
+    _saved.dispose();
     super.dispose();
   }
 
@@ -60,17 +94,19 @@ class _EditTextScreenState extends State<EditTextScreen> {
       .where((t) => t.isNotEmpty)
       .toList();
 
-  ReadingRecord _edited() => widget.record.copyWith(
-    voice: _voice,
-    sentences: [
-      for (final r in _rows)
-        if (r.controller.text.trim().isNotEmpty)
-          SentencePair(
-            recognized: r.recognized,
-            corrected: r.controller.text.trim(),
-          ),
-    ],
-  );
+  ReadingRecord _edited() =>
+      (AppStore.instance.recordById(widget.record.id) ?? widget.record)
+          .copyWith(
+            voice: _voice,
+            sentences: [
+              for (final r in _rows)
+                if (r.controller.text.trim().isNotEmpty)
+                  SentencePair(
+                    recognized: r.recognized,
+                    corrected: r.controller.text.trim(),
+                  ),
+            ],
+          );
 
   /// 다시 듣기 (미리 듣기): 누른 순간 바로 읽기 시작
   void _preview() {
@@ -81,7 +117,8 @@ class _EditTextScreenState extends State<EditTextScreen> {
       return;
     }
     _player.load(texts, voice: _voice, speed: widget.record.speed);
-    _player.play(0);
+    _player.play(0); // 누른 순간 바로 읽고
+    if (_dirty) _saveNow(); // 고친 내용도 저장
   }
 
   /// 저장하고 듣기: 먼저 읽기를 시작한 뒤(누른 순간) 저장하고 재생 화면으로
@@ -103,6 +140,8 @@ class _EditTextScreenState extends State<EditTextScreen> {
     );
     _player.play(0);
     _handedOff = true;
+    _saveTimer?.cancel();
+    _dirty = false;
     await AppStore.instance.saveRecord(record);
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
@@ -112,14 +151,15 @@ class _EditTextScreenState extends State<EditTextScreen> {
     );
   }
 
-  void _addRow() => setState(() => _rows.add(_Row('', '')));
+  void _addRow() => setState(() => _rows.add(_newRow('', '')));
 
   void _removeRow(int i) {
     setState(() {
       _rows[i].controller.dispose();
       _rows.removeAt(i);
-      if (_rows.isEmpty) _rows.add(_Row('', ''));
+      if (_rows.isEmpty) _rows.add(_newRow('', ''));
     });
+    _scheduleSave();
   }
 
   @override
@@ -134,6 +174,30 @@ class _EditTextScreenState extends State<EditTextScreen> {
           icon: const Icon(Icons.chevron_left_rounded, size: 30),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
+        actions: [
+          ValueListenableBuilder<bool>(
+            valueListenable: _saved,
+            builder: (_, saved, _) => Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
+              child: Row(
+                children: [
+                  Icon(
+                    saved ? Icons.cloud_done_outlined : Icons.sync_rounded,
+                    size: 18,
+                    color: saved ? AppColors.success : AppColors.textHint,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    saved ? '저장됨' : '저장 중',
+                    style: AppTextStyles.small.copyWith(
+                      color: saved ? AppColors.success : AppColors.textHint,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -163,7 +227,7 @@ class _EditTextScreenState extends State<EditTextScreen> {
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
-                            '인식된 문장을 수정해 주세요.\n틀린 단어를 눌러 고치면 돼요.',
+                            '인식된 문장을 수정해 주세요.\n고친 내용은 바로 기록에 저장돼요.',
                             style: AppTextStyles.caption.copyWith(
                               color: AppColors.textMain,
                             ),
@@ -244,6 +308,7 @@ class _EditTextScreenState extends State<EditTextScreen> {
                     onChanged: (v) {
                       setState(() => _voice = v);
                       _player.setVoice(v);
+                      _scheduleSave();
                     },
                   ),
                   const SizedBox(height: AppSpacing.lg),

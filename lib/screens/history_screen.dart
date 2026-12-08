@@ -4,6 +4,9 @@ import '../models/reading_record.dart';
 import '../models/word.dart';
 import '../services/app_store.dart';
 import '../services/dictionary.dart';
+import '../services/dictionary_link.dart';
+import '../services/online/online_status.dart';
+import '../services/tts/sentence_player.dart';
 import '../services/recording_time.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -293,7 +296,27 @@ class _DetailSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text('단어를 두 번 누르면 뜻이 날짜 옆에 나와요', style: AppTextStyles.small),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: OnlineStatus.instance.online,
+              builder: (_, online, _) => Row(
+                children: [
+                  Icon(
+                    online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                    size: 14,
+                    color: AppColors.textHint,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      online
+                          ? '단어를 두 번 누르면 날짜 옆에 뜻과 영한사전 바로가기가 나와요'
+                          : '인터넷에 연결되면 단어 뜻을 볼 수 있어요',
+                      style: AppTextStyles.small,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           for (final r in records) ...[
             _SentencesCard(record: r),
@@ -329,11 +352,31 @@ class _SentencesCardState extends State<_SentencesCard> {
     Dictionary.load().then((d) {
       if (mounted) setState(() => _dict = d);
     });
+    OnlineStatus.instance.online.addListener(_onOnlineChanged);
+    OnlineStatus.instance.check();
+  }
+
+  void _onOnlineChanged() {
+    // 연결이 끊기면 보이던 뜻도 숨겨요.
+    if (!OnlineStatus.instance.online.value && _picked != null && mounted) {
+      setState(() {
+        _picked = null;
+        _pickedKey = null;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    OnlineStatus.instance.online.removeListener(_onOnlineChanged);
+    super.dispose();
   }
 
   void _pick(String word, String key) {
     final clean = Dictionary.clean(word);
     if (clean.isEmpty) return;
+    // 인터넷이 없으면 뜻을 보여 주지 않아요. (사용자 요청)
+    if (!OnlineStatus.instance.online.value) return;
     setState(() {
       _picked = clean;
       _pickedKey = key;
@@ -501,11 +544,23 @@ class _SentencesCardState extends State<_SentencesCard> {
                   label: '듣기',
                   icon: Icons.play_arrow_rounded,
                   onPressed: () {
+                    // 누른 순간 바로 읽기 시작 (가장 최근에 저장된 고친 문장으로)
+                    final latest =
+                        AppStore.instance.recordById(record.id) ?? record;
+                    SentencePlayer.instance.load(
+                      latest.finalSentences,
+                      voice: latest.voice,
+                      speed: latest.speed,
+                    );
+                    SentencePlayer.instance.play(0);
                     final nav = Navigator.of(context);
                     nav.pop();
                     nav.push(
                       MaterialPageRoute<void>(
-                        builder: (_) => PlaybackScreen(recordId: record.id),
+                        builder: (_) => PlaybackScreen(
+                          recordId: record.id,
+                          keepPlaying: true,
+                        ),
                       ),
                     );
                   },
@@ -568,7 +623,7 @@ class _TappableSentence extends StatelessWidget {
   }
 }
 
-/// 날짜 옆에 나오는 단어 뜻 (+ 단어장에 넣기)
+/// 날짜 옆에 나오는 단어 뜻 (+ 영한사전 바로가기, 단어장에 넣기)
 class _MeaningPill extends StatelessWidget {
   const _MeaningPill({
     required this.word,
@@ -584,11 +639,14 @@ class _MeaningPill extends StatelessWidget {
   final VoidCallback onAdd;
   final VoidCallback onClose;
 
+  static const _ink = Color(0xFF9A3412);
+
   @override
   Widget build(BuildContext context) {
     final m = meaning;
+    final lookupWord = m?.lemma ?? word;
     final label = m == null
-        ? '$word: 뜻을 찾지 못했어요'
+        ? word
         : m.lemma == m.word
         ? '${m.word}  ${m.meaning}'
         : '${m.word} (${m.lemma})  ${m.meaning}';
@@ -606,10 +664,25 @@ class _MeaningPill extends StatelessWidget {
             child: Text(
               label,
               style: AppTextStyles.caption.copyWith(
-                color: const Color(0xFF9A3412),
+                color: _ink,
                 fontWeight: FontWeight.w600,
               ),
             ),
+          ),
+          const SizedBox(width: 4),
+          // 영한사전 바로가기 (누른 순간 새 창/앱으로)
+          TextButton.icon(
+            onPressed: () => openDictionary(lookupWord),
+            style: TextButton.styleFrom(
+              foregroundColor: _ink,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              textStyle: AppTextStyles.small.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: const Text('사전'),
           ),
           if (m != null)
             IconButton(
@@ -619,7 +692,7 @@ class _MeaningPill extends StatelessWidget {
               onPressed: added ? null : onAdd,
               icon: Icon(
                 added ? Icons.check_rounded : Icons.bookmark_add_outlined,
-                color: const Color(0xFF9A3412),
+                color: _ink,
               ),
             ),
           IconButton(
@@ -627,7 +700,7 @@ class _MeaningPill extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             iconSize: 18,
             onPressed: onClose,
-            icon: const Icon(Icons.close_rounded, color: Color(0xFF9A3412)),
+            icon: const Icon(Icons.close_rounded, color: _ink),
           ),
         ],
       ),
