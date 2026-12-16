@@ -50,6 +50,7 @@ class ReadingRecord {
     this.score,
     this.wrongWords,
     this.totalWords,
+    this.projectId,
   });
 
   /// 기록마다 다른 번호 (만든 시각)
@@ -75,6 +76,9 @@ class ReadingRecord {
   final int? wrongWords;
   final int? totalWords;
 
+  /// 들어 있는 프로젝트(폴더). 없으면 null
+  final String? projectId;
+
   int get sentenceCount => sentences.length;
 
   /// 원어민 음성으로 읽어 줄 문장들
@@ -83,10 +87,13 @@ class ReadingRecord {
       .where((s) => s.isNotEmpty)
       .toList();
 
+  /// [clearProject]가 true면 프로젝트에서 빼요.
   ReadingRecord copyWith({
     List<SentencePair>? sentences,
     NativeVoice? voice,
     double? speed,
+    String? projectId,
+    bool clearProject = false,
   }) => ReadingRecord(
     id: id,
     title: title,
@@ -100,6 +107,7 @@ class ReadingRecord {
     score: score,
     wrongWords: wrongWords,
     totalWords: totalWords,
+    projectId: clearProject ? null : (projectId ?? this.projectId),
   );
 
   Map<String, dynamic> toJson() => {
@@ -115,6 +123,7 @@ class ReadingRecord {
     if (score != null) 'score': score,
     if (wrongWords != null) 'wrong': wrongWords,
     if (totalWords != null) 'words': totalWords,
+    if (projectId != null) 'project': projectId,
   };
 
   factory ReadingRecord.fromJson(Map<String, dynamic> j) => ReadingRecord(
@@ -135,12 +144,18 @@ class ReadingRecord {
     score: (j['score'] as num?)?.toInt(),
     wrongWords: (j['wrong'] as num?)?.toInt(),
     totalWords: (j['words'] as num?)?.toInt(),
+    projectId: j['project'] as String?,
   );
 }
 
 /// 낭독을 시작할 때 정한 제목 (+ 샘플 동화면 영어 본문)
 class ReadingSetup {
-  const ReadingSetup({required this.title, required this.genre, this.script});
+  const ReadingSetup({
+    required this.title,
+    required this.genre,
+    this.script,
+    this.projectId,
+  });
 
   final String title;
 
@@ -149,4 +164,10 @@ class ReadingSetup {
 
   /// 보면서 읽을 영어 본문 (샘플 동화일 때만)
   final String? script;
+
+  /// 이 낭독을 넣을 프로젝트(폴더)
+  final String? projectId;
+
+  ReadingSetup withProject(String? id) =>
+      ReadingSetup(title: title, genre: genre, script: script, projectId: id);
 }

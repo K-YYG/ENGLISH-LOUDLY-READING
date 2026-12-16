@@ -21,6 +21,22 @@ class SentencePlayer {
   /// 마지막으로 난 음성 오류 (없으면 null)
   final lastError = ValueNotifier<String?>(null);
 
+  /// 끝까지 읽으면 처음부터 다시 (플레이리스트 반복)
+  final repeat = ValueNotifier<bool>(false);
+
+  /// 플레이리스트일 때: 문장마다 몇 번째 낭독(파일)인지
+  List<int> _groups = const [];
+
+  /// 지금 읽는 문장이 몇 번째 낭독인지 (플레이리스트가 아니면 0)
+  int get currentGroup =>
+      _groups.isEmpty ? 0 : _groups[index.value.clamp(0, _groups.length - 1)];
+
+  /// [group]번째 낭독이 시작하는 문장 번호
+  int firstIndexOf(int group) {
+    final i = _groups.indexOf(group);
+    return i < 0 ? 0 : i;
+  }
+
   List<String> _sentences = const [];
   NativeVoice _voice = NativeVoice.us;
   double _speed = 1.0;
@@ -31,9 +47,15 @@ class SentencePlayer {
   double get speed => _speed;
 
   /// 읽을 문장과 음성을 정해요. (읽고 있었다면 멈춰요)
-  void load(List<String> sentences, {NativeVoice? voice, double? speed}) {
+  void load(
+    List<String> sentences, {
+    NativeVoice? voice,
+    double? speed,
+    List<int>? groups,
+  }) {
     stop();
     _sentences = sentences;
+    _groups = groups ?? const [];
     if (voice != null) _voice = voice;
     if (speed != null) _speed = speed;
     index.value = 0;
@@ -67,10 +89,15 @@ class SentencePlayer {
   void _next() {
     if (!playing.value) return;
     if (index.value >= _sentences.length - 1) {
-      playing.value = false; // 끝까지 읽었어요
-      return;
+      if (repeat.value) {
+        index.value = 0; // 처음부터 다시
+      } else {
+        playing.value = false; // 끝까지 읽었어요
+        return;
+      }
+    } else {
+      index.value = index.value + 1;
     }
-    index.value = index.value + 1;
     // 문장 사이에 잠깐 쉬어요.
     _gap = Timer(const Duration(milliseconds: 350), () {
       if (playing.value) _speakCurrent();

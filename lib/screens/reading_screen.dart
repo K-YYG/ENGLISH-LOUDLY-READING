@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import '../app_version.dart';
+import '../models/project.dart';
 import '../models/reading_record.dart';
 import '../services/app_store.dart';
 import '../services/recording_time.dart';
@@ -106,15 +107,20 @@ class ReadingScreenState extends State<ReadingScreen>
 
   /// 제목·표지 창 → (처음이면) 안내 → 마이크 준비 → 낭독 시작
   /// (홈의 "낭독 시작" 버튼도 이 함수를 불러요.)
-  Future<void> startFlow() async {
+  Future<void> startFlow({Project? project}) async {
     if (_phase == _Phase.reading ||
         _phase == _Phase.preparing ||
         _phase == _Phase.finishing) {
       return;
     }
-    final setup = await showTitleSheet(context, previous: _previousTitles());
+    _project = project;
+    final setup = await showTitleSheet(
+      context,
+      previous: _previousTitles(),
+      projectName: project?.name,
+    );
     if (setup == null || !mounted) return;
-    await _begin(setup);
+    await _begin(setup.withProject(project?.id));
   }
 
   /// 같은 제목으로 다시 읽기
@@ -231,6 +237,7 @@ class ReadingScreenState extends State<ReadingScreen>
         score: score?.points,
         wrongWords: score?.wrongWords,
         totalWords: score?.totalWords,
+        projectId: setup.projectId,
         sentences: [
           for (final t in sentences) SentencePair(recognized: t, corrected: t),
         ],
@@ -250,6 +257,7 @@ class ReadingScreenState extends State<ReadingScreen>
   }
 
   String? _recordId; // 방금 저장한 기록
+  Project? _project; // 지금 녹음을 넣을 프로젝트(폴더)
   ReadingScore? _score; // 원문이 있을 때 점수
 
   /// 문장 고치기 화면으로
@@ -341,9 +349,10 @@ class ReadingScreenState extends State<ReadingScreen>
               debugLog: List.of(_speech.debugLog),
               onReadAgain: _readAgain,
               onEdit: _recordId == null ? null : _openEdit,
+              projectName: _project?.name,
               onNew: () {
                 setState(() => _phase = _Phase.idle);
-                startFlow();
+                startFlow(project: _project);
               },
             )
           : (setup?.script != null && _phase != _Phase.idle)
@@ -637,6 +646,7 @@ class _ResultView extends StatelessWidget {
     required this.onReadAgain,
     required this.onEdit,
     required this.onNew,
+    this.projectName,
   });
 
   final ReadingSetup setup;
@@ -647,6 +657,7 @@ class _ResultView extends StatelessWidget {
   final VoidCallback onReadAgain;
   final VoidCallback? onEdit;
   final VoidCallback onNew;
+  final String? projectName;
 
   @override
   Widget build(BuildContext context) {
@@ -674,6 +685,29 @@ class _ResultView extends StatelessWidget {
                 ),
               ),
               Center(child: _TitlePill(setup: setup)),
+              if (projectName != null && !empty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.folder_rounded,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '"$projectName" 프로젝트에 저장했어요',
+                        style: AppTextStyles.small.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
               if (empty)
                 const _NothingHeard()

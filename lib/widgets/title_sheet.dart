@@ -19,6 +19,7 @@ import 'word_chip.dart';
 Future<ReadingSetup?> showTitleSheet(
   BuildContext context, {
   required List<ReadingSetup> previous,
+  String? projectName,
 }) {
   return showModalBottomSheet<ReadingSetup>(
     context: context,
@@ -27,14 +28,17 @@ Future<ReadingSetup?> showTitleSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (_) => _TitleSheet(previous: previous),
+    builder: (_) => _TitleSheet(previous: previous, projectName: projectName),
   );
 }
 
 class _TitleSheet extends StatefulWidget {
-  const _TitleSheet({required this.previous});
+  const _TitleSheet({required this.previous, this.projectName});
 
   final List<ReadingSetup> previous;
+
+  /// 프로젝트에서 시작했으면 그 이름 (녹음이 그 폴더에 들어가요)
+  final String? projectName;
 
   @override
   State<_TitleSheet> createState() => _TitleSheetState();
@@ -105,6 +109,39 @@ class _TitleSheetState extends State<_TitleSheet> {
             ),
             const SizedBox(height: AppSpacing.lg),
             const Text('무엇을 읽나요?', style: AppTextStyles.h1),
+            if (widget.projectName != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: AppRadius.pillBorder,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.folder_rounded,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '"${widget.projectName}" 프로젝트에 저장돼요',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
 
             // ① 내 자료

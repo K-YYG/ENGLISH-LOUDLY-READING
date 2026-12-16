@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'models/project.dart';
 import 'screens/history_screen.dart';
 import 'services/app_store.dart';
 import 'services/recording_time.dart';
 import 'screens/home_screen.dart';
+import 'screens/projects_screen.dart';
 import 'screens/reading_screen.dart';
 import 'screens/vocabulary_screen.dart';
 import 'theme/app_colors.dart';
@@ -57,11 +59,21 @@ class _MainShellState extends State<MainShell> {
 
   void _go(int i) => setState(() => _index = i);
 
-  /// 홈의 "낭독 시작": 낭독 탭으로 가서 제목·표지 창을 바로 띄워요.
-  void _startReading() {
+  /// 홈의 "낭독 시작": 낭독 탭으로 가서 제목 창을 바로 띄워요.
+  /// [project]가 있으면 그 프로젝트(폴더)에 저장돼요.
+  void _startReading([Project? project]) {
+    Navigator.of(context).popUntil((r) => r.isFirst);
     _go(1);
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _readingKey.currentState?.startFlow(),
+      (_) => _readingKey.currentState?.startFlow(project: project),
+    );
+  }
+
+  void _openProjects() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProjectsScreen(onRecord: _startReading),
+      ),
     );
   }
 
@@ -69,7 +81,8 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(
-        onStartReading: _startReading,
+        onStartReading: () => _startReading(),
+        onOpenProjects: _openProjects,
         onOpenHistory: () => _go(3),
         onOpenVocabulary: () => _go(2),
       ),

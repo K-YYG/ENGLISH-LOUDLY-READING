@@ -21,11 +21,13 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.onStartReading,
+    required this.onOpenProjects,
     required this.onOpenHistory,
     required this.onOpenVocabulary,
   });
 
   final VoidCallback onStartReading;
+  final VoidCallback onOpenProjects;
   final VoidCallback onOpenHistory;
   final VoidCallback onOpenVocabulary;
 
@@ -68,6 +70,12 @@ class HomeScreen extends StatelessWidget {
                 label: '낭독 시작',
                 icon: Icons.play_circle_fill_rounded,
                 onPressed: onStartReading,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SecondaryButton(
+                label: '프로젝트',
+                icon: Icons.folder_rounded,
+                onPressed: onOpenProjects,
               ),
               const SizedBox(height: AppSpacing.xxl),
               SectionHeader(title: '최근 학습', onMore: onOpenHistory),

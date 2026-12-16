@@ -370,10 +370,13 @@ class _SentenceField extends StatelessWidget {
         SizedBox(
           width: 24,
           child: Padding(
-            padding: const EdgeInsets.only(top: 18),
+            padding: const EdgeInsets.only(top: 16),
             child: Text(
               '$number',
-              style: AppTextStyles.bodyBold.copyWith(color: AppColors.primary),
+              style: AppTextStyles.bodyBold.copyWith(
+                color: AppColors.primary,
+                fontSize: 20,
+              ),
             ),
           ),
         ),
@@ -406,8 +409,23 @@ class EditSentenceField extends StatelessWidget {
       autocorrect: false,
       enableSuggestions: false,
       textCapitalization: TextCapitalization.sentences,
-      style: AppTextStyles.body.copyWith(fontSize: 17, height: 1.5),
-      decoration: const InputDecoration(hintText: '영어 문장을 적어 주세요'),
+      // 입력·수정하기 편하게 글자를 크게 (사용자 요청 2026-12-16)
+      style: AppTextStyles.body.copyWith(
+        fontSize: 22,
+        height: 1.5,
+        fontWeight: FontWeight.w500,
+      ),
+      decoration: InputDecoration(
+        hintText: '영어 문장을 적어 주세요',
+        hintStyle: AppTextStyles.body.copyWith(
+          fontSize: 20,
+          color: AppColors.textHint,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+      ),
     );
   }
 }
