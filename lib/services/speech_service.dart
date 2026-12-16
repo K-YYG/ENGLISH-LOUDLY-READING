@@ -25,7 +25,18 @@ enum SpeechSetup {
 ///   그래서 30초가 지나기 전에 끝나면, 그때까지 들은 문장을 모아 두고
 ///   자동으로 다시 듣기 시작해요.
 class SpeechService {
+  SpeechService._();
+
+  /// 앱 전체에서 하나만 써요. 음성 인식 플러그인은 처음 준비할 때 받은
+  /// 신호 함수만 기억해서, 화면마다 따로 만들면 두 번째 화면은 결과를 못 받아요.
+  /// 그래서 하나를 같이 쓰고, 쓰는 화면이 [onTextChanged] 등을 바꿔 끼워요.
+  static final instance = SpeechService._();
+
   final SpeechToText _stt = SpeechToText();
+
+  /// [start]에서 stopOnPause를 켰을 때, 말이 멈춰 저절로 끝나면 불러요.
+  ValueChanged<List<String>>? onAutoEnd;
+  bool _stopOnPause = false;
 
   /// 지금까지 인식된 문장 조각이 바뀔 때마다 불러요 (화면에 실시간 표시용)
   ValueChanged<List<String>>? onTextChanged;
@@ -55,6 +66,9 @@ class SpeechService {
 
   /// 영어 인식 언어 (웹은 en-US, 휴대폰은 en_US 형식)
   static String get _locale => kIsWeb ? 'en-US' : 'en_US';
+
+  /// 음성 인식이 준비됐는지 (준비돼 있어야 누른 순간 바로 녹음할 수 있어요)
+  bool get isReady => _initialized;
 
   /// 지금까지 인식된 문장 조각 전체
   List<String> get segments => [
@@ -96,8 +110,10 @@ class SpeechService {
     _logStart = DateTime.now();
   }
 
-  Future<void> start(Duration total) async {
-    _log('start ${total.inSeconds}초, locale=$_locale');
+  /// [stopOnPause]: 문장 하나 다시 녹음할 때처럼, 말이 멈추면 이어 듣지 않고 끝내요.
+  Future<void> start(Duration total, {bool stopOnPause = false}) async {
+    _stopOnPause = stopOnPause;
+    _log('start ${total.inSeconds}초, locale=$_locale, 멈추면끝=$stopOnPause');
     _segments.clear();
     _current = '';
     _wantListening = true;
@@ -174,6 +190,13 @@ class SpeechService {
         }
         _commitCurrent();
         onTextChanged?.call(segments);
+        if (_stopOnPause && _segments.isNotEmpty) {
+          // 문장 하나 다시 녹음: 말이 끝났으니 여기서 마쳐요.
+          _wantListening = false;
+          _log('말이 멈춰서 끝냄');
+          onAutoEnd?.call(List.of(_segments));
+          return;
+        }
         _listen();
       });
     }

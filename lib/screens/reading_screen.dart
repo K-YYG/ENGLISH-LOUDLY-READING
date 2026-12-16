@@ -47,7 +47,7 @@ enum _Phase {
 
 class ReadingScreenState extends State<ReadingScreen>
     with WidgetsBindingObserver {
-  final _speech = SpeechService();
+  final _speech = SpeechService.instance;
   _Phase _phase = _Phase.idle;
   ReadingSetup? _setup;
   int _left = RecordingTime.perTake.inSeconds;
@@ -61,6 +61,13 @@ class ReadingScreenState extends State<ReadingScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _attachSpeech();
+  }
+
+  /// 음성 인식 신호를 이 화면으로 받아요.
+  /// (문장 수정 화면도 같은 음성 인식을 쓰므로, 낭독할 때마다 다시 연결해요)
+  void _attachSpeech() {
+    _speech.onAutoEnd = null;
     _speech.onTextChanged = (segs) {
       if (mounted && _phase == _Phase.reading) setState(() => _live = segs);
     };
@@ -148,6 +155,7 @@ class ReadingScreenState extends State<ReadingScreen>
       return;
     }
 
+    _attachSpeech();
     _speech.resetLog();
     setState(() {
       _setup = setup;
