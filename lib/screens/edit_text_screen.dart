@@ -211,8 +211,19 @@ class _EditTextScreenState extends State<EditTextScreen> {
             ],
           );
 
+  /// 🎤 녹음 중에 듣기 버튼을 누르면: 지금까지 들린 말로 바로 끝내요.
+  /// (안드로이드는 마이크가 켜져 있으면 원어민 소리가 안 나와요)
+  void _finishRecordingNow() {
+    if (_recording == null) return;
+    final segs = List.of(_live);
+    _speech.onAutoEnd = null;
+    _speech.cancel();
+    _applyRecording(segs);
+  }
+
   /// 다시 듣기 (미리 듣기): 누른 순간 바로 읽기 시작
   void _preview() {
+    _finishRecordingNow();
     final texts = _texts;
     if (texts.isEmpty) return;
     if (_player.playing.value) {
@@ -226,6 +237,8 @@ class _EditTextScreenState extends State<EditTextScreen> {
 
   /// 저장하고 듣기: 먼저 읽기를 시작한 뒤(누른 순간) 저장하고 재생 화면으로
   Future<void> _saveAndListen() async {
+    _finishRecordingNow();
+    FocusManager.instance.primaryFocus?.unfocus();
     final record = _edited();
     if (record.sentences.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -271,6 +284,10 @@ class _EditTextScreenState extends State<EditTextScreen> {
   @override
   Widget build(BuildContext context) {
     final script = widget.record.script;
+    // 키보드가 올라와 있으면 "저장하고 듣기"를 숨겨요.
+    // (휴대폰에서 고치다가 누르면 키보드가 내려가며 버튼이 움직여서
+    //  누른 게 무시될 수 있어요. ✓를 누르면 키보드가 내려가고 버튼이 나와요)
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
     return Scaffold(
       appBar: AppBar(
         title: const Text('문장 수정'),
@@ -317,47 +334,6 @@ class _EditTextScreenState extends State<EditTextScreen> {
                   AppSpacing.lg,
                 ),
                 children: [
-                  // 안내
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(AppRadius.input),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.primary,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              style: AppTextStyles.caption.copyWith(
-                                color: AppColors.textMain,
-                              ),
-                              children: const [
-                                TextSpan(text: '틀린 문장만 골라서 '),
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: _MiniIcon(Icons.mic_rounded),
-                                ),
-                                TextSpan(text: ' 다시 녹음하거나 '),
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.middle,
-                                  child: _MiniIcon(Icons.edit_rounded),
-                                ),
-                                TextSpan(text: ' 직접 고쳐요.\n고친 내용은 바로 저장돼요.'),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
                   // 원문 (샘플 동화)
                   if (script != null) ...[
                     InkWell(
@@ -459,37 +435,27 @@ class _EditTextScreenState extends State<EditTextScreen> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screen,
-                AppSpacing.sm,
-                AppSpacing.screen,
-                AppSpacing.lg,
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                child: PrimaryButton(
-                  label: '저장하고 듣기',
-                  onPressed: _saveAndListen,
+            if (!keyboardOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screen,
+                  AppSpacing.sm,
+                  AppSpacing.screen,
+                  AppSpacing.lg,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: '저장하고 듣기',
+                    onPressed: _saveAndListen,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
-}
-
-/// 안내 문구 속 작은 아이콘
-class _MiniIcon extends StatelessWidget {
-  const _MiniIcon(this.icon);
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) =>
-      Icon(icon, size: 16, color: AppColors.primary);
 }
 
 /// 문장 한 줄: 문장 + 🎤 다시 녹음 · ✏️ 직접 고치기 · 🗑 지우기
